@@ -21,6 +21,10 @@ design text, then its red.
    session, tool, arguments, ms, bytes and exit, and says whether the
    answer was empty, a fallback or name-only. It never holds source
    text. Per-tool figures go with each tag.
+   CLI verbs write to it as MCP calls do, each line marked cli or mcp
+   with its root, and the statusline's count reads it (Dannan: sessions
+   in worktrees use the CLI by the LDC's ruling and show as "not using
+   Argus"; the root argument, next, lets them use MCP there).
 2. The statusline guard and its red: the statusline exits within its
    deadline and never runs twice at once for one session.
 3. The benchmark (I1): about 20 real lookups against grep plus Read,
