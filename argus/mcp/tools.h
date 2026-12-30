@@ -19,6 +19,12 @@
 #include "argus/mcp/json.h"
 #include "argus/mcp/server.h"
 #include "argus/port/files.h"
+#include "argus/query/brief.h"
+#include "argus/query/find.h"
+#include "argus/query/grep.h"
+#include "argus/query/map.h"
+#include "argus/query/refs.h"
+#include "argus/query/show.h"
 #include "argus/store/store.h"
 
 namespace argus::mcp {
@@ -36,6 +42,14 @@ using Refresh = std::function<std::optional<Indexed>(std::string& error)>;
 
 // tools/list's array.
 Json tool_list();
+
+// An answer's marks for the call log (CallMark bits), the same from MCP and the command line.
+unsigned marks_of(const query::MapOutcome& out);
+unsigned marks_of(const query::FindOutcome& out);
+unsigned marks_of(const query::ShowOutcome& out);
+unsigned marks_of(const query::BriefOutcome& out);
+unsigned marks_of(const query::RefsOutcome& out);
+unsigned marks_of(const query::GrepOutcome& out);
 
 class Tools {
  public:

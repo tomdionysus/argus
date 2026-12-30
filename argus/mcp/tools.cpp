@@ -128,6 +128,13 @@ ToolCall answered(std::string text, bool error = false) {
 
 }  // namespace
 
+unsigned marks_of(const query::MapOutcome& out) { return out.symbols == 0 ? mark_empty : 0u; }
+unsigned marks_of(const query::FindOutcome& out) { return (out.definitions + out.files == 0 ? mark_empty : 0u) | (out.fallback ? mark_fallback : 0u); }
+unsigned marks_of(const query::ShowOutcome& out) { return out.shown == 0 ? mark_empty : 0u; }
+unsigned marks_of(const query::BriefOutcome& out) { return (out.definitions == 0 ? mark_empty : 0u) | (out.name_only ? mark_name_only : 0u); }
+unsigned marks_of(const query::RefsOutcome& out) { return (out.hits == 0 ? mark_empty : 0u) | (out.name_only ? mark_name_only : 0u); }
+unsigned marks_of(const query::GrepOutcome& out) { return (out.matches == 0 ? mark_empty : 0u) | (out.fallback ? mark_fallback : 0u); }
+
 Json tool_list() {
   return Json::array({
       tool("map", "Outline of a file (definitions with line spans and signatures) or a directory's tree with its principal symbols. Use before reading a file.",
@@ -274,21 +281,17 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
   bool ok = false;
   std::string answer;
   std::string why;
-  bool empty = false;
   unsigned marks = 0;
   if (name == "map") {
     map.path = relative(paths[0]).value_or("");
     map.budget = budget;
     auto out = query::map(_files, root, snapshot, map);
-    empty = out.symbols == 0;
-    ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
+    marks = marks_of(out), ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   } else if (name == "find") {
     find.paths = std::move(filters);
     find.budget = budget;
     auto out = query::find(snapshot, find);
-    empty = out.definitions + out.files == 0;
-    marks |= out.fallback ? mark_fallback : 0u;
-    ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
+    marks = marks_of(out), ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   } else if (name == "show") {
     query::ShowRequest show{.target = target, .paths = std::move(filters), .budget = budget};
     // A span's path, like a filter, is given from the session's directory.
@@ -298,13 +301,10 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
       show.target = *path + target.substr(span->path.size());
     }
     auto out = query::show(_files, root, snapshot, show);
-    empty = out.shown == 0;
-    ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
+    marks = marks_of(out), ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   } else if (name == "brief") {
     auto out = query::brief(_files, root, snapshot, {.name = target, .paths = std::move(filters), .budget = budget});
-    empty = out.definitions == 0;
-    marks |= out.name_only ? mark_name_only : 0u;
-    ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
+    marks = marks_of(out), ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   } else if (name == "refs") {
     refs.target = target;
     if (refs.kind == query::RefsKind::includes) {
@@ -315,19 +315,14 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
     refs.paths = std::move(filters);
     refs.budget = budget;
     auto out = query::refs(_files, root, snapshot, refs);
-    empty = out.hits == 0;
-    marks |= out.name_only ? mark_name_only : 0u;
-    ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
+    marks = marks_of(out), ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   } else {
     grep.paths = std::move(filters);
     grep.budget = budget;
     auto out = query::grep(_files, root, snapshot, grep);
-    empty = out.matches == 0;
-    marks |= out.fallback ? mark_fallback : 0u;
-    ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
+    marks = marks_of(out), ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   }
   if (!ok) return answered(why, true);
-  marks |= empty ? mark_empty : 0u;
   if (!indexed->stale.empty()) {
     answer = "the index could not be refreshed (" + indexed->stale + "); answering from it as it stands\n" + answer;
     marks |= mark_stale;
