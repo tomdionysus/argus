@@ -399,6 +399,11 @@ Questions for Tom, each with a recommendation:
 
 ## Decisions
 
+- 2026-12-30, Tom, direct: "Do not use argus itself to develop argus." In this
+  repository code is read with plain tools (Read, grep, git); the built binary
+  is run only as the thing under test (system tests, hand checks, the
+  benchmark). It overrides the earlier "use Argus for every code query" here.
+
 - The iteration cycle (2026-12-30, Tom, confirmed directly): each group is
   reds, fixes, the whole suite green, a patch version, commit, push, tag
   and install without asking again; then a report to the LDC (version,
