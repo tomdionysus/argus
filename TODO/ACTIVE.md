@@ -551,6 +551,13 @@ Mine, within the plan (2026-12-29):
   the MCP server and the status line command, since Claude Code tells
   neither the session's id. The trial copy is uninstalled (Tom, 2026-12-30);
   `argus statusline` stays, and the README shows how to turn it on.
+  Superseded the same day: see the next entry.
+- (2026-12-30, Tom) The status line is on for every project, set by
+  `argus setup claude` rather than by hand. Reason: after the install Tom
+  expected it and saw none. The server also refreshes its index as it
+  starts, and setup writes a `/argus` slash command that takes every CLI
+  verb (Tom chose both, and every verb, over either alone). Reason: a new
+  session's status line said "no index yet" until a call was made.
 - (2026-12-30, Tom) After the trial, `refs` precision and the ranking of
   cut answers come before the LLMS.yaml tier. Reason: `refs` gave wrong
   callers for any common name, and "who calls this" is the question grep
