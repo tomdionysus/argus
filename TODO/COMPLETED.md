@@ -3,6 +3,24 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.1.3: removed files leave the cache, a stricter miss (2026-12-30)
+
+From the sessions' first usefulness reports. 346 of 346.
+
+- A store whose older segments still hold a file a newer one removed is
+  folded at the next fold whatever its count, so excluded or deleted text
+  leaves the cache (tomcully.com's CV/, fault 11).
+  `Indexer.ARemovedFileLeavesTheCacheAtTheNextFold`.
+- find: a bare name that finds nothing falls back to words only among
+  definitions in code holding every word, and says it is "the nearest by
+  words, not by the name" (faults 7 and Macha's 1, Tom's choice "Keep
+  fallback, stricter"). `FindWords.AFallbackNeedsEveryWordOfTheName`,
+  `AFallbackTakesNoHeading`.
+- The command line: a word that is not a command says so; one with a space
+  says it came as one word (fault 1, zsh's unsplit `$c`). Exits were
+  already 2 for every refusal (faults 6, 20 read a pipe's status).
+- The status line follows `workspace.project_dir`, not a `cd` (Dagda).
+
 ## 0.1.2: the status line, `/argus` and indexing at start (2026-12-30)
 
 Tom found no status line shown after the install, then "no index yet" on
