@@ -108,7 +108,7 @@ void Upgrade::check() {
     if (version.empty()) {
       _log.warning(_executable + " changed, but " + why(said) + "; staying at " + _version);
     } else if (version != _version) {
-      const auto indexed = _process.run({_executable, "index"}, _root, kUpgradeIndexDeadline, kMaxIndexOutput);
+      const auto indexed = _process.run({_executable, "index", "--background"}, _root, kUpgradeIndexDeadline, kMaxIndexOutput);
       if (!indexed.started || indexed.timed_out || indexed.status != 0) {
         _log.warning("argus " + version + " could not index " + _root + " before taking over (" + why(indexed) + "); it will on its first call");
       }

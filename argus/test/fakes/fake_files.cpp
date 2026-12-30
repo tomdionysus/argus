@@ -201,6 +201,7 @@ void FakeFiles::remove(const std::string& path) {
 }
 
 std::unique_ptr<port::FileLock> FakeFiles::lock(const std::string& path, std::chrono::milliseconds) {
+  if (before_lock) before_lock(path);
   core::Lock lock(_mutex);
   if (_held.count(path) > 0) return nullptr;
   return std::make_unique<FakeLock>();

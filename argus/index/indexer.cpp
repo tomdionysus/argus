@@ -91,6 +91,21 @@ IndexReport Indexer::refresh(const std::string& root, const IndexOptions& option
     e.record.inode = info.inode;
     work.push_back(std::move(e));
   }
+  // A large build parses once per root, not once per server: the loser of the build lock stats
+  // again under it, against what the winner published.
+  std::unique_ptr<port::FileLock> building;
+  if (work.size() > options.shared_build_above) {
+    building = _store.lock_build(options.build_wait);
+    if (building == nullptr) {
+      _log.info("another builder held " + root + " for " + std::to_string(options.build_wait.count()) + " ms; parsing alongside it");
+    } else {
+      const auto now = _store.snapshot();
+      report.built_elsewhere = std::erase_if(work, [&](const Examined& e) {
+        const auto* known = now->find(e.record.path);
+        return known != nullptr && known->record.size == e.record.size && known->record.mtime_ns == e.record.mtime_ns && known->record.inode == e.record.inode;
+      });
+    }
+  }
   std::atomic<std::size_t> next{0};
   _executor.run_each([&](std::size_t worker) {
     for (std::size_t i; (i = next.fetch_add(1)) < work.size();) examine(root, work[i], worker, headers_are_cpp, options);

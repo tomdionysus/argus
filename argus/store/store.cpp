@@ -97,6 +97,11 @@ std::optional<std::int64_t> parse_used(std::string_view bytes) {
   return bytes.size() > 1 ? std::optional<std::int64_t>(value) : std::nullopt;
 }
 
+std::unique_ptr<port::FileLock> Store::lock_build(std::chrono::milliseconds deadline) {
+  _files.make_directories(_directory);
+  return _files.lock(path_of("build"), deadline);
+}
+
 void Store::note_use(std::int64_t now) {
   const auto stamp = parse_used(_files.read(path_of("used"), 32).value_or(""));
   if (stamp && *stamp <= now && now - *stamp < use_granularity) return;

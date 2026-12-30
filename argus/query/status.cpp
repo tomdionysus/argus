@@ -94,8 +94,9 @@ std::string status(const StatusInput& input) {
   if (input.refresh != nullptr) {
     const index::IndexReport& r = *input.refresh;
     if (r.ok) {
-      out += "refresh: " + std::to_string(r.files) + " files in the set, " + std::to_string(r.changed) + " indexed, " + std::to_string(r.removed) + " removed" +
-             (r.from_git ? ", listed by git\n" : ", listed by walking the tree\n");
+      out += "refresh: " + std::to_string(r.files) + " files in the set, " + std::to_string(r.changed) + " indexed" +
+             (r.built_elsewhere > 0 ? " (" + std::to_string(r.built_elsewhere) + " by another process meanwhile)" : std::string()) + ", " +
+             std::to_string(r.removed) + " removed" + (r.from_git ? ", listed by git\n" : ", listed by walking the tree\n");
     } else {
       out += "refresh failed: " + r.error + "\n";
     }

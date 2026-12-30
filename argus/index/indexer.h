@@ -36,16 +36,21 @@ struct IndexOptions {
   std::uint64_t max_parse_bytes = 1 << 20;  // a larger file is searched as text, not parsed
   std::uint64_t max_read_bytes = 64 << 20;  // and only this much of it is read
   std::chrono::milliseconds lock_deadline{10'000};
+  // A refresh with more than this many files to read takes the root's build lock for its parse,
+  // waiting at most build_wait for another builder, then stats again under it.
+  std::size_t shared_build_above = 64;
+  std::chrono::milliseconds build_wait{60'000};
 };
 
 struct IndexReport {
   bool ok = false;
   std::string error;
   store::Outcome outcome = store::Outcome::nothing_to_do;
-  bool from_git = false;    // the file set came from git, not a walk
-  std::size_t files = 0;    // in the file set
-  std::size_t changed = 0;  // new or changed, published
-  std::size_t removed = 0;  // gone from the file set, published
+  bool from_git = false;            // the file set came from git, not a walk
+  std::size_t files = 0;            // in the file set
+  std::size_t changed = 0;          // new or changed, published
+  std::size_t removed = 0;          // gone from the file set, published
+  std::size_t built_elsewhere = 0;  // indexed by another builder while this one waited for it
 };
 
 // The structure of a source file in a language (lang::Parser::parse). It is called on the

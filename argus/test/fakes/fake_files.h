@@ -11,6 +11,7 @@
 // file under them does, or when made. Every write is counted, so a test can show that a query
 // wrote nothing.
 
+#include <functional>
 #include <map>
 #include <set>
 
@@ -29,6 +30,9 @@ class FakeFiles final : public port::Files {
   std::size_t writes() const;
   // Makes lock() on this path fail, as if another process held it.
   void hold_lock(const std::string& path, bool held);
+  // Called with the path on each lock() before it is granted, as another process might take the
+  // lock first and do its work meanwhile. Set it before the files are shared between threads.
+  std::function<void(const std::string& path)> before_lock;
   // A link: paths at or under `from` lead to the same place under `to`.
   void alias(const std::string& from, const std::string& to);
 

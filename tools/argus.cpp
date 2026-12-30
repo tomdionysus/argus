@@ -8,6 +8,7 @@
 // The composition root: the one place that names the concrete adapters, builds them and wires
 // them into the components, and stops them in reverse order.
 
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -134,7 +135,16 @@ void fold(World& world, store::Store& store) {
   if (store.compact(kFoldAbove, 1s) == store::Outcome::busy) port::Logger(world.log, "store").info("another process holds the lock; not folded");
 }
 
-int status_command(World& world) {
+// `--background`: the warm-up a running server asks of a new binary, at a lower priority than the
+// sessions it serves.
+int status_command(World& world, const std::vector<std::string_view>& args) {
+  for (const auto a : args) {
+    if (a != "--background") {
+      std::fprintf(stderr, "argus index: unknown option %.*s\n", static_cast<int>(a.size()), a.data());
+      return 2;
+    }
+    setpriority(PRIO_PROCESS, 0, 10);
+  }
   Refreshed r;
   if (!refresh(world, r)) return 1;
   print(query::status({r.root, r.store->directory(), r.snapshot.get(), &r.report}));
@@ -858,7 +868,7 @@ int main(int argc, char** argv) {
   World world;
   if (args[0] == "mcp") return mcp_command(world, args);
   if (args[0] == "statusline") return statusline_command(world);
-  if (args[0] == "index" || args[0] == "status") return status_command(world);
+  if (args[0] == "index" || args[0] == "status") return status_command(world, std::vector<std::string_view>(args.begin() + 1, args.end()));
   using Verb = int (*)(World&, const std::vector<std::string_view>&, mcp::CallEntry&);
   const std::pair<std::string_view, Verb> verbs[] = {{"grep", grep_command}, {"map", map_command},     {"find", find_command},
                                                      {"show", show_command}, {"brief", brief_command}, {"refs", refs_command}};

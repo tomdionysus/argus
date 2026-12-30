@@ -107,6 +107,49 @@ TEST(Indexer, ParsesStructuredFiles) {
   EXPECT_TRUE(w.parsed.empty());
 }
 
+// The design: a cold or large build takes the root's build lock for its parse, so ten servers
+// starting on one root parse it once. One that waited for the lock stats again under it and
+// finds the work done (the LDC, 0.1.6: ten cold builds on one root took 24 s against 4.5 s).
+TEST(Indexer, ABuildThatWaitedForAnotherParsesNothingAgain) {
+  World w;
+  store::Store other_store{w.files, kStore, kRoot};
+  Indexer other{w.files,
+                w.file_set,
+                other_store,
+                w.executor,
+                [&w](std::size_t, Language language, std::string_view source) {
+                  w.parsed.push_back(std::string(core::language_name(language)) + ":" + std::string(source));
+                  return w.parser.parse(language, source);
+                },
+                port::Logger(w.log, "index")};
+  w.options.shared_build_above = 0;
+  bool first = true;
+  w.files.before_lock = [&](const std::string& path) {
+    if (path != kStore + "/build" || !first) return;
+    first = false;  // the other builder holds the lock, and finishes, before this one has it
+    ASSERT_TRUE(other.refresh(kRoot, w.options).ok);
+  };
+  const IndexReport report = w.indexer.refresh(kRoot, w.options);
+  ASSERT_TRUE(report.ok) << report.error;
+  EXPECT_FALSE(first) << "no build lock was taken";
+  std::sort(w.parsed.begin(), w.parsed.end());
+  EXPECT_EQ(w.parsed, (std::vector<std::string>{"cpp:#pragma once\n", "cpp:int main() {}\n", "shell:#!/bin/sh\necho hi\n"}));
+  EXPECT_EQ(report.changed, 0u);
+  EXPECT_EQ(report.built_elsewhere, 6u) << "said, so that 0 indexed does not read as nothing to do";
+  EXPECT_EQ(w.record("main.cpp")->kind, FileKind::structured);
+}
+
+// A small change takes no build lock: a lone edit never waits behind another's large build.
+TEST(Indexer, ASmallChangeTakesNoBuildLock) {
+  World w;
+  ASSERT_TRUE(w.indexer.refresh(kRoot, w.options).ok);
+  w.files.put(kRoot + "/main.cpp", "int main() { return 0; }\n");
+  std::vector<std::string> locked;
+  w.files.before_lock = [&](const std::string& path) { locked.push_back(path); };
+  ASSERT_TRUE(w.indexer.refresh(kRoot, w.options).ok);
+  EXPECT_EQ(std::count(locked.begin(), locked.end(), kStore + "/build"), 0);
+}
+
 // The binary test reads the first block of the file; a character that the block's end
 // cuts in two is still text, as it was in an HTML page of Boost's.
 TEST(Indexer, ACharacterCutByTheFirstBlockIsStillText) {

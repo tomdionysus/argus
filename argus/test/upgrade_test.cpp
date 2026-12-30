@@ -50,7 +50,7 @@ struct World {
   void install(const std::string& version) {
     files.put(kBinary, "argus " + version + " binary");
     process.answer(kBinary + " --version", "argus " + version + "\n");
-    process.answer(kBinary + " index", "indexed\n");
+    process.answer(kBinary + " index --background", "indexed\n");
   }
   std::vector<std::string> resumed() const { return {kBinary, "mcp", "--resume", kState}; }
 };
@@ -69,8 +69,8 @@ TEST(Upgrade, AChangedBinaryIsCheckedWarmedThenRunInPlaceWhenQuiet) {
   Upgrade upgrade = w.make();
   w.install("1.0.1");
   upgrade.after_answer(false, kState);
-  EXPECT_EQ(w.process.calls, (std::vector<std::string>{kRoot + ": " + kBinary + " --version", kRoot + ": " + kBinary + " index"}))
-      << "the new binary is checked, then brings the session's store up to date";
+  EXPECT_EQ(w.process.calls, (std::vector<std::string>{kRoot + ": " + kBinary + " --version", kRoot + ": " + kBinary + " index --background"}))
+      << "the new binary is checked, then brings the session's store up to date at a lower priority";
   EXPECT_TRUE(w.process.replaced.empty()) << "input waits unread: not now";
   upgrade.after_answer(true, kState);
   ASSERT_EQ(w.process.replaced.size(), 1u);
@@ -144,7 +144,7 @@ TEST(Upgrade, AFailedIndexStillMovesTheSessionOn) {
   World w;
   Upgrade upgrade = w.make();
   w.install("1.0.1");
-  w.process.answer(kBinary + " index", "", 1, "cannot lock the store");
+  w.process.answer(kBinary + " index --background", "", 1, "cannot lock the store");
   upgrade.after_answer(true, kState);
   EXPECT_EQ(w.process.replaced.size(), 1u) << "the new server indexes on its first call instead";
   ASSERT_FALSE(w.log.lines.empty());

@@ -17,6 +17,7 @@
 //   <directory>/root           the root's path, for status and gc
 //   <directory>/used           the wall second it was last used, to within a day, for gc
 //   <directory>/lock           the writers' lock
+//   <directory>/build          the builders' lock, held for the parse of a large build
 //
 // A store in another format, of another structure version (`core::structure_version`), or one
 // that does not parse, reads as empty and is replaced whole by the next publish: nothing migrates.
@@ -122,6 +123,10 @@ class Store {
   // work done and returns nothing.
   using Build = std::function<std::optional<std::string>(const Snapshot& current)>;
   Outcome publish(const Build& build, std::chrono::milliseconds deadline);
+
+  // The builders' lock, which a large build holds for its parse so that one root is parsed once
+  // however many servers start on it; null if another holds it past the deadline.
+  std::unique_ptr<port::FileLock> lock_build(std::chrono::milliseconds deadline);
 
   // Stamps the store as used at `now` (wall seconds), unless it was stamped within the day.
   void note_use(std::int64_t now);

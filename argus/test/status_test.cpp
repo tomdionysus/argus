@@ -74,6 +74,12 @@ TEST(Status, SaysWhatIsHeldAndWhatWasLeftOut) {
             "  ... 1 more\n"
             "searched as text, too large to parse:\n"
             "  big.c (1.5 MiB)\n");
+  // A build that waited for another's says who did the work (Dannan, after an upgrade).
+  report.changed = 0;
+  report.built_elsewhere = 6;
+  EXPECT_NE(status({"/w/r", "/c/s", snapshot.get(), &report, 1})
+                .find("refresh: 6 files in the set, 0 indexed (6 by another process meanwhile), 0 removed, listed by git\n"),
+            std::string::npos);
 }
 
 // The structure held: the definitions and the uses of names in live files, a replaced file's not
