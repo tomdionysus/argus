@@ -31,6 +31,11 @@ indexed" when an earlier query has already rebuilt the store, and should
 say so (Dannan). A callee whose own type is unindexed reads "through a
 base:" although the definition listed is an override; it should read
 "overrides in the index; the callee's type is outside it" (Dagda).
+61 (Ilmarinen): `grep "each failure\|doubl"` answers "No matches" with no
+word that `\|` is a literal bar here (GNU grep's habit, typed by every
+session). An empty answer to a pattern holding `\|` says so: "No matches;
+`\|` is a literal | here, alternation is |". Reading `\|` as alternation
+would change the pattern language, so it is Tom's call; the note is not.
 
 Next, in order:
 1. The root argument on every tool and verb (Tom: "Both"; then a
