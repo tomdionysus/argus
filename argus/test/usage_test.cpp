@@ -150,9 +150,12 @@ TEST(StatusLine, ReadsWhatClaudeCodeGives) {
                                       R"("model":{"id":"m","display_name":"Opus 5.5"},"context_window":{"used_percentage":41.6}})",
                                       error);
   ASSERT_TRUE(context.has_value()) << error;
-  EXPECT_EQ(context->directory, "/w/r/net");
+  EXPECT_EQ(context->directory, "/w/r");  // the project the server serves, not the shell's directory
   EXPECT_EQ(context->model, "Opus 5.5");
   EXPECT_EQ(context->context_percent, 42);
+  context = parse_status_context(R"({"cwd":"/elsewhere","workspace":{"current_dir":"/w/r/net"}})", error);
+  ASSERT_TRUE(context.has_value()) << error;
+  EXPECT_EQ(context->directory, "/w/r/net");
   context = parse_status_context(R"({"cwd":"/w/r"})", error);
   ASSERT_TRUE(context.has_value()) << error;
   EXPECT_EQ(context->directory, "/w/r");

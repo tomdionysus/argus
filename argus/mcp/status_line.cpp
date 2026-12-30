@@ -64,8 +64,10 @@ std::optional<StatusContext> parse_status_context(std::string_view json, std::st
     return std::nullopt;
   }
   StatusContext context;
-  const Json* directory = member(*value, "workspace", "current_dir");
-  if (directory == nullptr || !directory->is_string()) directory = value->find("cwd");
+  // The project the session's server was started in, before the shell's directory of the moment.
+  const Json* directory = member(*value, "workspace", "project_dir");
+  if (directory == nullptr || !directory->is_string() || directory->text().empty()) directory = member(*value, "workspace", "current_dir");
+  if (directory == nullptr || !directory->is_string() || directory->text().empty()) directory = value->find("cwd");
   if (directory == nullptr || !directory->is_string() || directory->text().empty()) {
     error = "the status line's input names no directory";
     return std::nullopt;
