@@ -168,10 +168,30 @@ TEST(FindWords, TakesANameItCannotFindAsWords) {
   EXPECT_EQ(w.run({.name = "retry backoff"}).text, w.run({.about = "retry backoff"}).text);
   const auto out = w.run({.name = "doubles"});
   ASSERT_TRUE(out.ok) << out.error;
-  EXPECT_EQ(lines_of(out.text)[0].rfind("no definition named doubles; by words, ", 0), 0u) << out.text;
+  EXPECT_EQ(lines_of(out.text)[0].rfind("no definition named doubles; the nearest by words, not by the name: ", 0), 0u) << out.text;
   EXPECT_GT(line_with(out.text, "net/dialer.cpp:4"), 0) << out.text;
   const auto none = w.run({.name = "zzqqx"});
   EXPECT_EQ(none.text, "no definition named zzqqx\n");
+}
+
+// The design: the fallback takes only definitions holding every word of the name, so a name
+// with one known piece and one unknown finds nothing.
+TEST(FindWords, AFallbackNeedsEveryWordOfTheName) {
+  World w;
+  const auto none = w.run({.name = "DoublesZzqqx"});
+  ASSERT_TRUE(none.ok) << none.error;
+  EXPECT_EQ(none.text, "no definition named DoublesZzqqx\n");
+  const auto about = w.run({.about = "doubles zzqqx"});  // asked for by words, every match stays
+  EXPECT_GT(line_with(about.text, "net/dialer.cpp:4"), 0) << about.text;
+}
+
+// The design: a name means code, so the fallback passes over prose headings that hold its words.
+TEST(FindWords, AFallbackTakesNoHeading) {
+  World w;
+  const auto named = w.run({.name = "RetryingWaits"});
+  EXPECT_GT(line_with(named.text, "net/dialer.h:"), 0) << named.text;
+  EXPECT_EQ(named.text.find("docs/network.md"), std::string::npos) << named.text;
+  EXPECT_GT(line_with(w.run({.about = "retrying waits"}).text, "docs/network.md:"), 0);
 }
 
 // With no name and no words, find lists what the filters pass; a language alone is too wide.

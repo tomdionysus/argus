@@ -99,7 +99,7 @@ constexpr double kFloor = 0.3;
 // times the share of the query's terms it holds; the statistics are the live files', the filters
 // choose among the documents.
 FindOutcome by_words(const store::Snapshot& snapshot, const FindRequest& request, const std::string& about, const std::string& lead,
-                     const std::function<bool(const Located&)>& passes) {
+                     const std::function<bool(const Located&)>& passes, bool every_word = false) {
   FindOutcome out;
   std::set<std::string> wanted;
   text::for_each_term(about, [&](std::string_view term) { wanted.emplace(term); });
@@ -161,6 +161,9 @@ FindOutcome by_words(const store::Snapshot& snapshot, const FindRequest& request
   for (const auto& [key, entry] : scored) {
     const auto [s, document] = key;
     const Located* file = file_of(s, document);
+    // A name taken as words wants a definition in code that holds all of them: never a file, a part or a heading.
+    if (every_word && (entry.held < wanted.size() || document >= segments[s].symbol_count() || segments[s].symbol(document).kind == core::SymbolKind::heading))
+      continue;
     if (!passes(*file)) continue;
     Match m{file, std::nullopt, entry.score * static_cast<double>(entry.held) / static_cast<double>(wanted.size()), core::origin(file->record.path)};
     if (document < segments[s].symbol_count()) {
@@ -312,7 +315,7 @@ FindOutcome find(const store::Snapshot& snapshot, const FindRequest& request) {
   out.definitions = hits.size();
   // A name that finds nothing at all is looked for as a word.
   if (!listing && !path_like && !prefix_only && scope.empty() && hits.empty() && found_files.empty()) {
-    FindOutcome words = by_words(snapshot, request, wanted, "no definition named " + wanted + "; by words, ", passes);
+    FindOutcome words = by_words(snapshot, request, wanted, "no definition named " + wanted + "; the nearest by words, not by the name: ", passes, true);
     if (words.ok && words.definitions > 0) return words;
   }
 
