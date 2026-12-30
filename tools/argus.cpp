@@ -25,6 +25,7 @@
 #include "argus/mcp/status_line.h"
 #include "argus/mcp/tools.h"
 #include "argus/mcp/usage.h"
+#include "argus/mcp/warmup.h"
 #include "argus/query/brief.h"
 #include "argus/query/find.h"
 #include "argus/query/grep.h"
@@ -579,15 +580,20 @@ int mcp_command(World& world) {
     const auto parent = world.environment.ancestors(1);
     session.emplace(world.files, world.clock, store::store_directory(where->cache, root), world.environment.process_id(), parent.empty() ? 0 : parent[0]);
   }
+  // `last` is the serving thread's alone; the startup refresh keeps its own, and folds it before
+  // any call may refresh.
   std::optional<Refreshed> last;
-  mcp::Tools tools(world.files, world.environment.current_directory(), [&world, &last](std::string& error) -> std::optional<mcp::Indexed> {
-    last.emplace();
-    if (!refresh(world, *last, error)) {
-      last.reset();
-      return std::nullopt;
-    }
-    return mcp::Indexed{last->root, last->snapshot, last->report.ok ? "" : last->report.error};
-  });
+  mcp::Warmup warmup(
+      [&world, &last](std::string& error) -> std::optional<mcp::Indexed> {
+        last.emplace();
+        if (!refresh(world, *last, error)) {
+          last.reset();
+          return std::nullopt;
+        }
+        return mcp::Indexed{last->root, last->snapshot, last->report.ok ? "" : last->report.error};
+      },
+      port::Logger(world.log, "index"));
+  mcp::Tools tools(world.files, world.environment.current_directory(), [&warmup](std::string& error) { return warmup.refresh(error); });
   mcp::Server server(
       mcp::tool_list(),
       [&tools, &session](const std::string& name, const mcp::Json& arguments) {
@@ -596,9 +602,20 @@ int mcp_command(World& world) {
         return answer;
       },
       version);
+  warmup.begin();
+  std::thread startup([&world, &warmup] {
+    warmup.run([&world](std::string& error) -> std::optional<mcp::Indexed> {
+      Refreshed own;
+      if (!refresh(world, own, error)) return std::nullopt;
+      fold(world, *own.store);
+      if (!own.report.ok) error = own.report.error;
+      return own.report.ok ? std::optional<mcp::Indexed>(mcp::Indexed{own.root, own.snapshot, ""}) : std::nullopt;
+    });
+  });
   server.serve(stream, [&world, &last] {
     if (last) fold(world, *last->store);
   });
+  startup.join();  // a session that ends at once still lets its first refresh finish its write
   if (session) session->end();
   return 0;
 }

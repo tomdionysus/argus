@@ -78,9 +78,11 @@ Status: 0.1.1, for macOS and Linux. It serves `map`,
 5. Start a new Claude Code session in any project. `/mcp` lists `argus`
    as connected. `claude mcp list` from a shell shows the same.
 
-There is nothing else to run. The first call in a project builds its index,
-under a second for a few hundred files and about 20 s for 16,000, and
-every later call brings it up to date before it answers. The index lives in
+There is nothing else to run. The server Claude Code starts for a session
+builds or refreshes its project's index straight away, in the background,
+under a second for a few hundred files and about 20 s for 16,000; a call
+made meanwhile waits for it, and every call brings the index up to date
+before it answers. The index lives in
 `~/.cache/argus/`, never in the repository. Claude then has six tools:
 
 | Tool | Asks | Instead of |
@@ -402,7 +404,7 @@ argus · 271 files indexed · 3 calls this session · 3 today
 ```
 
 The second says whether the project has an index ("no index yet" until the
-first call makes it), the calls this session's server has answered ("not
+session's server has built it, a moment after the session starts), the calls this session's server has answered ("not
 serving this session" when none runs), and the calls every session has made
 on this project today. It refreshes nothing and writes nothing; it finds its
 session's record as the one whose parent is its own nearest ancestor.
