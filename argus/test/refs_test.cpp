@@ -410,6 +410,24 @@ TEST(Refs, ABareReceiverIsNoUnrelatedTypesField) {
 // A call of a parameter or a local is the local's: never another file's definition of the name,
 // not even by name, and its callee says "local" (68 and 13, Tenkai's ServerFinder.open, whose
 // `resolve` is the parameter of the arrow given to a Promise).
+// A function in an anonymous namespace is its file's own: two files' `(anonymous)::hex` are two
+// functions, and a call reaches the one of its own file, never the other (Tir ML, 0.1.6:
+// WorldJob::report's `hex` was given as converse.cpp's).
+TEST(Refs, AnAnonymousNamespaceFunctionIsItsOwnFiles) {
+  World w;
+  w.files.put(kRoot + "/jobs/converse.cpp", "namespace {\nint hex(int v) { return v; }\n}\nint converse() { return hex(1); }\n");
+  w.files.put(kRoot + "/jobs/world.cpp", "namespace {\nint hex(long v) { return 0; }\n}\nint report() { return hex(2); }\n");
+  auto out = w.run({.target = "report", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 name called by report  (jobs/world.cpp:4)\n"
+            "  hex  4  jobs/world.cpp:2  (anonymous)::hex\n")
+      << out.text;
+  out = w.run({.target = "hex", .kind = RefsKind::callers, .paths = {"jobs/world.cpp"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.find("converse"), std::string::npos) << out.text;
+}
+
 TEST(Refs, ACallOfAParameterOrALocalIsLocal) {
   World w;
   w.files.put(kRoot + "/lib/finder.ts",

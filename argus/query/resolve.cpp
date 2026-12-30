@@ -187,10 +187,13 @@ bool Resolver::is_type(std::string_view qualified) {
 
 Candidates Resolver::candidates(std::string_view name) {
   Candidates set;
-  // A shell function has no scope but its file: two scripts' `log`s are two candidates.
+  // A shell function has no scope but its file, and what an anonymous namespace holds is its
+  // file's own: two scripts' `log`s, or two sources' `(anonymous)::hex`, are two candidates.
   std::map<std::pair<std::string_view, std::string_view>, std::size_t> at;
   for (const Definition& d : named(name)) {
-    const std::string_view file = d.file->record.language == core::Language::shell ? std::string_view(d.file->record.path) : std::string_view();
+    const bool own_file = d.file->record.language == core::Language::shell ||
+                          (c_family(d.file->record.language) && d.symbol.qualified.find("(anonymous)") != std::string_view::npos);
+    const std::string_view file = own_file ? std::string_view(d.file->record.path) : std::string_view();
     const auto [it, added] = at.emplace(std::pair{std::string_view(d.symbol.qualified), file}, set.all.size());
     if (added) {
       Candidate c;
