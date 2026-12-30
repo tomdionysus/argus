@@ -10,7 +10,7 @@ date before the answer is given.
 It serves its tools over MCP on stdio, which any agent host can register, and
 the same verbs on the command line, which any agent with a shell can run.
 
-Status: 0.1.5, for macOS and Linux. It serves `map`,
+Status: 0.1.6, for macOS and Linux. It serves `map`,
 `find`, `show`, `brief`, `refs` and `grep`; `history` is not built yet.
 
 ## Install it and use it with Claude Code
@@ -118,9 +118,17 @@ cmake --build build/release
 cmake --install build/release --prefix ~/.local
 ```
 
-The install writes a new file, so sessions already running keep the
-version they started with, and each new session starts the new one; restart
-the others when convenient. The registration and the permission rule name
+The install writes a new file, not over the old one. A server already
+running notices this after its next answer and checks the new binary: it
+must run, print its version, and differ from the running version. The new
+binary then brings the index up to date. At the next quiet moment (the
+answer written and no request waiting) the server becomes the new one on
+the same process and pipes, with what the session's `initialize` said. If
+the new binary fails its check, the server keeps serving, logs why once,
+and does not try that file again. Sessions need no restart. To install by
+hand, copy then rename (`cp argus ~/.local/bin/.argus.new && mv
+~/.local/bin/.argus.new ~/.local/bin/argus`) rather than copying over the
+binary. The registration and the permission rule name
 the server and the installed path, not a version, and stay as they are. A new index format is built
 on first use beside the old one, which `argus gc` later removes.
 
@@ -144,6 +152,11 @@ argus grep [-i] [-F] [-C n] [--lang name] [--budget tokens] <pattern> [path...]
 answers with matches grouped by file under a token budget (800 by default),
 each labelled with the definition that holds it where the file has structure.
 Paths and globs narrow it; with none it covers the directory it runs in.
+The pattern is an extended regular expression, in which `|` is
+alternation. A `\|` is a literal bar, as in an extended regular
+expression. When the literal finds nothing, the pattern is read again as a
+basic one, with `\|` as alternation, and the answer says so. `-F` takes
+the pattern as plain text.
 
 ```
 argus map [--budget tokens] [file | directory]
@@ -330,6 +343,14 @@ roots:
     exclude: [third_party, build/fetch]
 ```
 
+Every call, over MCP or on the command line, appends one line to
+`<cache>/argus/calls/<date>.tsv`. The line holds the time, the session,
+how the call came (`mcp` or `cli`), the root, the tool, its milliseconds,
+the answer's bytes, the exit status, and its arguments (each cut at 200
+bytes). It also holds marks: `empty`, `fallback`, `name-only`, `stale`.
+A file stops growing at 8 MiB, and files older than 7 days are removed.
+The log exists for measuring Argus; the status line counts from it.
+
 ## Languages
 
 Definitions and references: C, C++, JavaScript with JSX, TypeScript with TSX,
@@ -417,7 +438,9 @@ The second says whether the project has an index ("no index yet" until the
 session's server has built it, a moment after the session starts), the calls this session's server has answered ("not
 serving this session" when none runs), and the calls every session has made
 on this project today. It refreshes nothing and writes nothing; it finds its
-session's record as the one whose parent is its own nearest ancestor.
+session's record as the one whose parent is its own nearest ancestor. It
+ends within a second whatever the store is doing: past that it prints
+`argus: status line timed out` and exits.
 `argus setup claude` turns it on for every project; to use it in one
 project only, in that project's `.claude/settings.local.json`:
 

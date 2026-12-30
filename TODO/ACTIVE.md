@@ -15,47 +15,29 @@ State (2026-12-30, 21:30Z):
   RSS 7-98 MB, statusline 0.02 s, warm find 0.10 s.
 
 In progress: 0.1.6, a patch tag (design: "The call log", "The status
-line's guard", the `\|` note under "Regular expressions", and the
-upgrade of running servers, still to be written into the design).
-Done and committed, 376 tests: `Files::append`; `mcp/call_log`; the
+line's guard", the `\|` note under "Regular expressions", and "A running
+server upgrades itself").
+Done and committed, 395 tests: `Files::append`; `mcp/call_log`; the
 marks; every MCP and CLI call logged; the status line as
 `mcp::run_status_line` with its lock and the root's 1 s watchdog, proved
 on the built binary (`SystemFilesTest.TheStatusLineEndsAtItsDeadline`);
-grep's `\|` fallback (`Grep.ReadsABasicAlternationWhenTheLiteralFindsNothing`).
+grep's `\|` fallback (`Grep.ReadsABasicAlternationWhenTheLiteralFindsNothing`);
+the upgrade of running servers (Tom, through the LDC: "new versions should
+be installed automatically for the other agents to use"), accepted by the
+LDC as a patch with six conditions, each with its red: `mcp/upgrade`,
+`Server::state`/`resume` with `tools.listChanged`, `Process::replace`,
+`Stream::waiting`, close-on-exec pipes, `mcp --resume <state>` in the root.
+It is proved end to end on the built binary
+(`SystemFilesTest.ARunningServerUpgradesInPlace`: same pid, no new fds,
+answers 1 to 5) and by hand in build/scratch. `cmake --install` already
+writes a new inode, so a running server sees it.
 Left, in order:
-1. Upgrade of running servers (Tom, through the LDC: "new versions should
-   be installed automatically for the other agents to use"). Design sent
-   to the LDC and ACCEPTED as 0.1.6, a patch, with six conditions:
-   - when: only after an answer is written and the server's own read
-     buffer is empty (the kernel pipe survives exec), and after the
-     startup refresh has finished;
-   - what: the executable's inode, mtime or size differs from the start;
-   - self-check: `<binary> --version` under a 2 s deadline, exit 0,
-     `argus x.y.z` with a version that differs (a rollback propagates);
-     on failure keep serving, log once, never retry that identity;
-   - exec on the same stdio and pid: `argus mcp --resume <state>`;
-   - install becomes copy-then-rename.
-   The LDC's conditions, each with a red where it can fail:
-   (1) stdout flushed and the answer wholly written before exec;
-   (2) every fd but 0, 1 and 2 is CLOEXEC (store, call log, sockets,
-       locks): after a resume the process holds no fd it did not open
-       (count /dev/fd); locks the old one held are freed by the exec;
-   (3) the --version child is killed and reaped at its deadline: a
-       binary that sleeps past 2 s leaves no child and no zombie;
-   (4) --resume carries all initialize state kept (protocolVersion,
-       clientInfo, capabilities); the new process answers as if it had
-       seen that initialize;
-   (5) a new structure version's rebuild does not block the first answer
-       after resume (the standing deadline rule);
-   (6) declare `tools.listChanged` now, and a resumed server sends
-       `notifications/tools/list_changed` when its tool list differs
-       from the one advertised; red now.
-   The report adds the server count and pids before and after an
-   install: the same pids, no new processes.
-2. README: the status line paragraph, the call log, grep's `\|`, the
+1. README: the status line paragraph, the call log, grep's `\|`, the
    upgrade.
-3. Version 0.1.6 (CMakeLists, core_test, README status, COMPLETED.md),
-   the cycle, the LDC report with per-tool figures from the log and the
+2. Version 0.1.6 (CMakeLists, core_test, README status, COMPLETED.md),
+   the cycle, the LDC report with per-tool figures from the log, the
+   server count and pids before and after the install (the same pids, no
+   new processes), and the
    process figures.
 Then the benchmark (I1): about 20 real lookups against grep plus Read,
 giving time, bytes and tokens, and whether each was right. It goes with

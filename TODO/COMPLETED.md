@@ -3,6 +3,35 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.1.6: servers upgrade themselves, the call log, a status line deadline (2026-12-30)
+
+Under the iteration cycle; the upgrade accepted by the LDC as a patch.
+395 of 395.
+
+- Every call, MCP and CLI, appends a line to `calls/<date>.tsv` with its
+  marks (`empty`, `fallback`, `name-only`, `stale`); 8 MiB a day, 7 days
+  kept. `Files::append`, `mcp/call_log`.
+- The status line is `mcp::run_status_line`, under a lock per session,
+  and ends within 1 s whatever the store does
+  (`SystemFilesTest.TheStatusLineEndsAtItsDeadline`).
+- grep reads `\|` as alternation when the literal bar finds nothing, and
+  says so (Tom: "Fallback on empty").
+  `Grep.ReadsABasicAlternationWhenTheLiteralFindsNothing`.
+- A running `argus mcp` moves to a new binary installed over its own: it
+  checks the binary with `--version` (2 s, killed and reaped past it) and
+  lets it index (60 s, best-effort) on a thread of its own, then execs
+  `argus mcp --resume <state>` on the same pid and stdio once the answer
+  is written, no input waits and the startup refresh is done. It does not
+  retry a refused identity and never runs the same version again.
+  `initialize` declares `tools.listChanged`, and a resumed server whose
+  tools differ sends `notifications/tools/list_changed`. Every pipe end is
+  close-on-exec. The LDC's six conditions each have a red: upgrade_test
+  (10), mcp_server_test (4), Usage.AResumedLogKeepsItsRecord,
+  Warmup.SaysWhileTheStartupRefreshRuns,
+  SystemFilesTest.ARunningServerUpgradesInPlace (same pid, no new fds),
+  AChildPastItsDeadlineLeavesNothing,
+  SystemRuntime.TheStdioStreamSaysWhenInputWaits.
+
 ## 0.1.5: no answer wrong without a mark (2026-12-30)
 
 The LDC's group (ii), under the iteration cycle. 358 of 358.
