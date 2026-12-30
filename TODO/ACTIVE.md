@@ -14,47 +14,33 @@ State (2026-12-30, 21:30Z):
 - Process figures at 0.1.5: 10 `argus mcp`, one per session, 0 children,
   RSS 7-98 MB, statusline 0.02 s, warm find 0.10 s.
 
-In progress: 0.1.6, a patch tag. The design text is written and committed
-(design: "The call log", "The status line's guard", and the `\|` note
-under "Regular expressions"). Steps 1 and 2 are done (8957a01, 370 tests).
-Steps, each red first:
-1. `port::Files::append(path, bytes)`: one O_APPEND write, creating the
-   file with mode 0600. Real adapter in `system/system_files`, fake in
-   `test/fakes/fake_files`, a system test.
-2. `argus/mcp/call_log.{h,cpp}`: `CallEntry` (wall, session, via, root,
-   tool, ms, bytes, exit, marks, arguments JSON); `format_call`, with tabs
-   and newlines in the fields replaced by `?`, strings cut at 200 bytes and
-   the line at 2,048; the date from `local_day`. `CallLog(files, clock,
-   calls_dir)::record(entry)` writes the `argus-calls 1` header on a new
-   file and skips writing past 8 MiB; on a new day it prunes files more
-   than 7 days old; it never throws. `count_calls(files, dir, session,
-   root, day)` reads the day's file and counts lines by session and by a
-   root under the project. New `argus/test/call_log_test.cpp`.
-3. Marks: `FindOutcome` gets `fallback` (prefix or close tier);
-   `RefsOutcome` and `BriefOutcome` get `name_only` (counts[2] and c[2]);
-   `GrepOutcome` gets `fallback` (step 6). `ToolResult` carries
-   marks, not sent on the wire; `Tools::call` fills them (empty from the
-   outcome counts, stale from `indexed->stale`). Tests in
-   `mcp_tools_test.cpp`.
-4. The root, `tools/argus.cpp`: `mcp_command` times each call
-   (`clock.steady`) and records it after the answer has gone; each CLI
-   query verb fills a `CallEntry`, which main records with via `cli` and
-   its words as a JSON array. The session comes from
-   `CLAUDE_CODE_SESSION_ID`; the MCP server and Bash children both have it.
-5. The status line: `parse_status_context` reads `session_id`. Its counts
-   come from `count_calls` when it has one, and otherwise from the
-   `sessions/` record. The guard: a watchdog thread in the root, with a
-   1 s deadline, prints "argus: status line timed out" and exits 0; a
-   lock `calls/statusline-<session>.lock` taken with a 0 deadline, and
-   "argus: status line busy" when it is held. A system test runs the built
-   binary (add `ARGUS_BINARY` to the test target) on a FIFO stdin that never
-   closes, with HOME set to the temporary directory, and requires an exit
-   within 2.5 s.
-6. grep's `\|` fallback in `query::grep`, marked in the answer, with a
-   test in `grep_test.cpp`; then 62 `-l` if it is small.
-7. README: the status line paragraph, the call log, and grep's `\|`. Then
-   the figures, version 0.1.6, the cycle, and the LDC report with per-tool
-   figures from the log.
+In progress: 0.1.6, a patch tag (design: "The call log", "The status
+line's guard", the `\|` note under "Regular expressions"). Done and
+committed, 374 tests: `Files::append`; `mcp/call_log` (format, record,
+prune, cap, `count_calls`); the marks (`marks_of` in `mcp/tools`, shared
+by MCP and the command line); every MCP and CLI call logged from the root
+(checked on the real binary with HOME under build/scratch); the status
+line as the component `mcp::run_status_line` (session id, counts from the
+log, lock `calls/statusline-<session>.lock` with "busy"), and in the root
+a detached watchdog that prints "argus: status line timed out" after 1 s
+and exits 0 (seen by hand).
+Left, in order:
+1. The system test of the guard: add `ARGUS_BINARY=$<TARGET_FILE:argus>`
+   and `add_dependencies(argus_tests argus)` in `argus/test/CMakeLists.txt`;
+   in `system_test.cpp`, with the SystemFilesTest temporary root as HOME,
+   run `sh -c 'mkfifo "$1/in"; sleep 4 > "$1/in" 2>/dev/null & HOME="$1"
+   exec <argus> statusline < "$1/in"' sh <root>` through SystemProcess
+   with a 2.5 s deadline; require not timed out and "timed out" in out.
+2. grep's `\|` fallback in `query::grep` (sets `GrepOutcome::fallback`),
+   marked in the answer, with a test in `grep_test.cpp`; then 62 `-l` if
+   small.
+3. README: the status line paragraph, the call log, grep's `\|`. The
+   design's status line note: a session with calls in the log counts as
+   served (a CLI-only worktree session shows its calls, not "not
+   serving").
+4. Version 0.1.6 (CMakeLists, core_test, README status, COMPLETED.md),
+   the cycle, the LDC report with per-tool figures from the log and the
+   process figures.
 Then the benchmark (I1): about 20 real lookups against grep plus Read,
 giving time, bytes and tokens, and whether each was right. It goes with
 every tag, together with the process watch.
@@ -158,7 +144,12 @@ Who waits on what:
 - The LDC waits on the 0.1.6 report, then the root-argument design.
 - Every reporter waits on its retest of the groups above. Dannan retests
   (b), Dagda retests (c), Forest Quest 59 and Ilmarinen 60. Nightcap
-  retests 63 to 66 and the map count.
+  retests 63 to 66 and the map count. Ilmarinen (0.1.5 retest, answered):
+  MCP map splitting `_x DANNAN_GUARDED_BY(m) = 0` fields is likely a
+  stale server, to recheck after /mcp reconnect; wants answers to name
+  the server's version (with 0.2.0's root note); map's budget fill (f)
+  with await_shards.h at 300 as the test; 67: find --about lists a bare
+  file line between symbol hits; check that it is a path hit and label it.
 - Lugh's macro retest waits on Lugh opening, through the LDC.
 - Tom: Q1 and Q5 (below) are still open, their recommendations standing.
 
@@ -374,6 +365,12 @@ Questions for Tom, each with a recommendation:
   - The arguments are logged, cut at 200 bytes; the answer never is.
   - The status line counts from this log, so that CLI use in a worktree is
     seen (Dannan).
+  - A session with calls of its own in the log counts as served, so a
+    CLI-only worktree session shows its calls rather than "not serving".
+  - Marks are worked out once, by `marks_of` beside the tools, for MCP and
+    the command line alike, so the two never disagree in the figures.
+  - The status line's work lives in `mcp::run_status_line` (testable on
+    the fakes); only the watchdog thread and stdin are in the root.
 
 - **grep's `\|` falls back on an empty answer (2026-12-30, Tom, "Fallback
   on empty"):** a pattern is matched as written, `\|` a literal bar; when
