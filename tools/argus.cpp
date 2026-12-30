@@ -790,6 +790,15 @@ int main(int argc, char** argv) {
   if (args[0] == "refs") return refs_command(world, {args.begin() + 1, args.end()});
   if (args[0] == "gc") return gc_command(world, {args.begin() + 1, args.end()});
   if (args[0] == "setup") return setup_command(world, {args.begin() + 1, args.end()});
-  std::fprintf(stderr, "argus: %.*s is not available yet\n", static_cast<int>(args[0].size()), args[0].data());
+  const std::string_view word = args[0];
+  if (word == "history") {
+    std::fputs("argus: history is not available yet\n", stderr);
+  } else if (word.find_first_of(" \t") != std::string_view::npos) {
+    // Most often a shell variable holding a whole command, which zsh passes as one word.
+    std::fprintf(stderr, "argus: \"%.*s\" came as one word, so it is not a command; give the command and its arguments as separate words\n",
+                 static_cast<int>(word.size()), word.data());
+  } else {
+    std::fprintf(stderr, "argus: \"%.*s\" is not a command; argus --help lists them\n", static_cast<int>(word.size()), word.data());
+  }
   return 2;
 }
