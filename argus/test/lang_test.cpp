@@ -1067,10 +1067,11 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
       {Language::cpp,
        "#include <vector>\nnamespace n {\ntemplate <class T> class A : public B<T>, C {\n public:\n  A();\n  int m() const { return k(x) + ::h(); }\n};\n"
        "TEST(S, T) { EXPECT_EQ(f(), 1); }\nclass N_API D { int _v N_GUARDED_BY(_m); void p() N_REQUIRES(_m); };\nint q() { auto l = [&]() N_REQUIRES(_m) -> "
-       "int { return 1; }; return l(); }\n}  // namespace n\n"},
+       "int { return 1; }; return l(); }\nvoid w(void (*cb)(), Fn done) { cb(); done(); }\n}  // namespace n\n"},
       {Language::javascript, "import x from './x.js';\nconst y = require('y');\nexport class A extends x.B { m() { return f(); } }\nfunction g() {}\n"},
       {Language::typescript,
-       "import type { T } from '../t';\nexport interface I extends J<T> { a: number }\nexport class C implements I { a = 1; }\ntype U = T | I;\n"},
+       "import type { T } from '../t';\nexport interface I extends J<T> { a: number }\nexport class C implements I { a = 1; }\ntype U = T | I;\n"
+       "function h(cb: () => void) { cb(); return new Promise((r) => { const k = () => r(1); k(); }); }\n"},
       {Language::tsx, "import React from 'react';\nexport function V(): JSX.Element { return <div>{f()}</div>; }\n"},
       {Language::rust, "use std::{fmt, io::Read as R};\nmod net;\n/// Doc.\npub struct S { x: u8 }\nimpl fmt::Display for S {\n  fn fmt(&self) { g(); }\n}\n"},
       {Language::python, "import os, a.b as c\nfrom . import d\nclass K(Base, m.Mixin):\n    \"\"\"Doc.\"\"\"\n    def f(self):\n        return g()\n"},
@@ -1083,8 +1084,15 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
     const core::Structure s = parser.parse(language, source);
     all += outline(s) + occurrence_lines(s) + written_lines(s) + relations(s);
     for (const core::Symbol& symbol : s.symbols) all += std::to_string(symbol.doc.first_line) + "-" + std::to_string(symbol.doc.last_line) + "\n";
+    // Every field a walk writes, so that a change to how a use was written is caught too.
+    for (const core::Occurrence& o : s.occurrences) {
+      all += o.name + " " + std::to_string(o.line) + " " + std::to_string(static_cast<int>(o.form)) + " " + o.via + " " + std::to_string(o.enclosing) + " " +
+             std::to_string(static_cast<int>(o.role)) + "\n";
+    }
+    for (const core::Symbol& symbol : s.symbols)
+      all += symbol.signature + " " + std::to_string(static_cast<int>(symbol.kind)) + " " + std::to_string(symbol.parent) + "\n";
   }
-  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{3}, std::uint64_t{2425025935762938999u})) << all;
+  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{4}, std::uint64_t{16699942957745413264u})) << all;
 }
 
 }  // namespace
