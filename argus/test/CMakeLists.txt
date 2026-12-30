@@ -44,4 +44,6 @@ add_executable(argus_tests
   trigram_test.cpp
 )
 target_link_libraries(argus_tests PRIVATE argus_lib argus_warnings GTest::gtest_main)
-target_compile_definitions(argus_tests PRIVATE ARGUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(argus_tests PRIVATE ARGUS_SOURCE_DIR="${PROJECT_SOURCE_DIR}" ARGUS_BINARY="$<TARGET_FILE:argus>")
+# The system test runs the built binary.
+add_dependencies(argus_tests argus)

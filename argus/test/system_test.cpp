@@ -67,6 +67,19 @@ TEST_F(SystemFilesTest, AppendCreatesPrivatelyAndAddsToTheEnd) {
   EXPECT_THROW(_files.append(_root + "/no/such/dir/log", "x"), std::runtime_error);
 }
 
+// The design: the status line's whole run, reading stdin included, has a deadline of a second. Its
+// stdin here never closes; HOME is the temporary root, so the real cache is never touched.
+TEST_F(SystemFilesTest, TheStatusLineEndsAtItsDeadline) {
+  SystemProcess process;
+  const auto result = process.run(
+      {"sh", "-c", "mkfifo \"$1/in\" && { sleep 4 > \"$1/in\" 2>/dev/null & } && HOME=\"$1\" exec \"$2\" statusline < \"$1/in\"", "sh", _root, ARGUS_BINARY},
+      _root, std::chrono::milliseconds(2500), 1000);
+  EXPECT_TRUE(result.started);
+  EXPECT_FALSE(result.timed_out);
+  EXPECT_EQ(result.status, 0);
+  EXPECT_EQ(result.out, "argus: status line timed out");
+}
+
 TEST_F(SystemFilesTest, LockIsExclusiveAcrossHolders) {
   const std::string path = _root + "/lock";
   auto first = _files.lock(path, std::chrono::milliseconds(0));
