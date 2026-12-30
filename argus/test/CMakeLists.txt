@@ -35,6 +35,7 @@ add_executable(argus_tests
   store_test.cpp
   call_log_test.cpp
   usage_test.cpp
+  upgrade_test.cpp
   warmup_test.cpp
   system_test.cpp
   terms_test.cpp

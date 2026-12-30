@@ -7,6 +7,8 @@
 
 #include "argus/mcp/server.h"
 
+#include <cstdint>
+
 namespace argus::mcp {
 
 namespace {
@@ -26,6 +28,33 @@ constexpr std::int64_t kMethodNotFound = -32601;
 constexpr std::int64_t kInvalidParams = -32602;
 
 }  // namespace
+
+namespace {
+
+constexpr std::size_t kMaxKept = 4096;  // bytes of the client's information, or capabilities, carried on
+
+std::string digest_of(const Json& value) {
+  std::uint64_t hash = 14695981039346656037ull;  // FNV-1a
+  for (const unsigned char c : write_json(value)) {
+    hash ^= c;
+    hash *= 1099511628211ull;
+  }
+  static constexpr char digits[] = "0123456789abcdef";
+  std::string out(16, '0');
+  for (int i = 15; i >= 0; --i, hash >>= 4) out[static_cast<std::size_t>(i)] = digits[hash & 15];
+  return out;
+}
+
+}  // namespace
+
+Server::Server(Json tools, Call call, std::string version)
+    : _tools(std::move(tools)), _call(std::move(call)), _version(std::move(version)), _digest(digest_of(_tools)) {}
+
+void Server::resume(const Json& state) {
+  _state = state;
+  const Json* tools = state.find("tools");
+  _announce = tools && tools->is_string() && tools->text() != _digest;
+}
 
 std::optional<std::string> Server::handle(std::string_view message) {
   std::string error;
@@ -54,9 +83,14 @@ std::optional<std::string> Server::handle(std::string_view message) {
         if (asked->text() == v) chosen = v;
       }
     }
+    _state = Json::object({{"protocolVersion", Json::string(std::string(chosen))}});
+    for (const char* kept : {"clientInfo", "capabilities"}) {
+      if (const Json* value = params->find(kept); value && value->is_object() && write_json(*value).size() <= kMaxKept) _state.set(kept, *value);
+    }
+    _state.set("tools", Json::string(_digest));
     Json result = Json::object();
     result.set("protocolVersion", Json::string(std::string(chosen)));
-    result.set("capabilities", Json::object({{"tools", Json::object()}}));
+    result.set("capabilities", Json::object({{"tools", Json::object({{"listChanged", Json::boolean(true)}})}}));
     result.set("serverInfo", Json::object({{"name", Json::string("argus")}, {"version", Json::string(_version)}}));
     return respond(*id, std::move(result));
   }
@@ -77,6 +111,10 @@ std::optional<std::string> Server::handle(std::string_view message) {
 }
 
 void Server::serve(port::Stream& stream, const std::function<void()>& after) {
+  if (_announce) {
+    _announce = false;
+    if (!stream.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n")) return;
+  }
   std::string line;
   for (;;) {
     const port::Stream::Read read = stream.read_line(max_message_bytes, line);

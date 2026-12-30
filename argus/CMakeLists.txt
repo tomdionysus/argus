@@ -35,6 +35,7 @@ add_library(argus_lib STATIC
   mcp/tools.cpp
   mcp/call_log.cpp
   mcp/usage.cpp
+  mcp/upgrade.cpp
   mcp/warmup.cpp
   query/brief.cpp
   query/find.cpp

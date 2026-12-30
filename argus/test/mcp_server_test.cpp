@@ -154,5 +154,71 @@ TEST(McpServer, StopsWhenTheClientHasGone) {
   EXPECT_TRUE(stream.output.empty());
 }
 
+// The design ("A running server upgrades itself"): initialize declares that the tool list may
+// change, so that a server resumed by a later binary can say its tools changed.
+TEST(McpServer, DeclaresThatItsToolsMayChange) {
+  Server server = make_server();
+  const Json response = answer(server, R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}})");
+  const Json* tools = response.find("result")->find("capabilities")->find("tools");
+  ASSERT_TRUE(tools && tools->find("listChanged"));
+  EXPECT_EQ(write_json(*tools->find("listChanged")), "true");
+}
+
+// What initialize told the server is kept, to be carried into the binary that replaces it.
+TEST(McpServer, KeepsWhatInitializeSaid) {
+  Server server = make_server();
+  EXPECT_TRUE(server.state().is_null()) << "nothing before initialize";
+  answer(
+      server,
+      R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{"roots":{}},"clientInfo":{"name":"c","version":"9"}}})");
+  const Json state = server.state();
+  ASSERT_TRUE(state.is_object());
+  EXPECT_EQ(state.find("protocolVersion")->text(), "2025-03-26");
+  EXPECT_EQ(write_json(*state.find("clientInfo")), R"({"name":"c","version":"9"})");
+  EXPECT_EQ(write_json(*state.find("capabilities")), R"({"roots":{}})");
+  ASSERT_TRUE(state.find("tools") && state.find("tools")->is_string());
+  EXPECT_EQ(state.find("tools")->text().size(), 16u) << "a digest of the tool list advertised";
+  // A client's information too large to carry is left out, not cut.
+  answer(server, R"({"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-03-26","clientInfo":{"name":")" + std::string(20000, 'x') +
+                     R"("}}})");
+  EXPECT_FALSE(server.state().find("clientInfo"));
+}
+
+// A resumed server holds the state it was given, and serves without a second initialize; with
+// the tool list it advertised, it says nothing first.
+TEST(McpServer, AResumedServerAnswersAsTheOneBefore) {
+  Server before = make_server();
+  answer(before, R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","clientInfo":{"name":"c"}}})");
+  Server after = make_server();
+  after.resume(before.state());
+  EXPECT_EQ(write_json(after.state()), write_json(before.state()));
+  test::FakeStream stream("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hi\"}}}\n");
+  after.serve(stream, [] {});
+  EXPECT_EQ(stream.output, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"isError\":false}}\n");
+}
+
+// A resumed server whose tools differ from those advertised says so before anything else.
+TEST(McpServer, AResumedServerSaysWhenItsToolsChanged) {
+  Server before = make_server();
+  answer(before, R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}})");
+  Json more = tool_list();
+  Json extra = Json::object();
+  extra.set("name", Json::string("other"));
+  more.push(std::move(extra));
+  Server after(std::move(more), [](const std::string&, const Json&) { return ToolCall{}; }, "1.2.4");
+  after.resume(before.state());
+  test::FakeStream stream("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n");
+  after.serve(stream, [] {});
+  EXPECT_EQ(stream.output,
+            "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n"
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}\n");
+  // A server never initialized has advertised nothing, and says nothing.
+  Server fresh = make_server();
+  fresh.resume(Json());
+  test::FakeStream quiet("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}\n");
+  fresh.serve(quiet, [] {});
+  EXPECT_EQ(quiet.output, "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{}}\n");
+}
+
 }  // namespace
 }  // namespace argus::mcp

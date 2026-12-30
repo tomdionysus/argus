@@ -78,6 +78,11 @@ class FakeProcess final : public port::Process {
     if (it == answers.end()) return {};
     return it->second;
   }
+  std::string replace(const std::vector<std::string>& argv) override {
+    core::Lock lock(_mutex);
+    replaced.push_back(argv);
+    return "the fake replaces nothing";
+  }
   void answer(const std::string& command, std::string out, int status = 0, std::string err = {}) {
     core::Lock lock(_mutex);
     answers[command] = port::ProcessResult{true, status, false, false, std::move(out), std::move(err)};
@@ -85,6 +90,7 @@ class FakeProcess final : public port::Process {
 
   std::map<std::string, port::ProcessResult> answers;
   std::vector<std::string> calls;
+  std::vector<std::vector<std::string>> replaced;
 
  private:
   core::Mutex _mutex;
@@ -160,6 +166,7 @@ class FakeStream final : public port::Stream {
     output += text;
     return true;
   }
+  bool waiting() const override { return _at < input.size(); }
 
   std::string input;
   std::string output;

@@ -67,6 +67,20 @@ TEST(Warmup, ACallWaitsForTheStartupRefreshThenCatchesUp) {
   EXPECT_EQ(most, 1) << "never two refreshes at once";
 }
 
+// The design: a server upgrades only once its startup refresh has finished.
+TEST(Warmup, SaysWhileTheStartupRefreshRuns) {
+  test::CaptureLog log;
+  Warmup warmup([](std::string&) -> std::optional<Indexed> { return indexed(); }, port::Logger(log, "index"));
+  EXPECT_FALSE(warmup.running());
+  warmup.begin();
+  EXPECT_TRUE(warmup.running());
+  warmup.run([&](std::string&) -> std::optional<Indexed> {
+    EXPECT_TRUE(warmup.running());
+    return indexed();
+  });
+  EXPECT_FALSE(warmup.running());
+}
+
 TEST(Warmup, AStartupFailureIsLoggedAndTheCallReportsItAgain) {
   test::CaptureLog log;
   const Refresh refresh = [](std::string& error) -> std::optional<Indexed> {

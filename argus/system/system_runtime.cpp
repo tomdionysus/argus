@@ -9,6 +9,8 @@
 
 #include <unistd.h>
 
+#include <algorithm>
+#include <cerrno>
 #include <climits>
 #include <cstdlib>
 #include <ctime>
@@ -115,23 +117,46 @@ port::Stream::Read StdioStream::read_line(std::size_t max, std::string& line) {
   line.clear();
   bool over = false;
   bool any = false;
-  for (int c = std::getc(stdin); c != EOF; c = std::getc(stdin)) {
-    any = true;
-    if (c == '\n') break;
-    if (line.size() < max) {
-      line += static_cast<char>(c);
-    } else {
-      over = true;
+  for (;;) {
+    if (_at == _buffer.size()) {
+      _buffer.clear();
+      _at = 0;
+      if (_end) break;
+      char chunk[65536];
+      const ssize_t got = ::read(_in, chunk, sizeof chunk);
+      if (got < 0 && errno == EINTR) continue;
+      if (got <= 0) {
+        _end = true;
+        break;
+      }
+      _buffer.assign(chunk, static_cast<std::size_t>(got));
     }
+    const std::size_t newline = _buffer.find('\n', _at);
+    const std::size_t stop = newline == std::string::npos ? _buffer.size() : newline;
+    any = true;
+    const std::size_t room = max > line.size() ? max - line.size() : 0;
+    if (stop - _at > room) over = true;
+    line.append(_buffer, _at, std::min(stop - _at, room));
+    _at = newline == std::string::npos ? _buffer.size() : newline + 1;
+    if (newline != std::string::npos) break;
   }
   if (!any) return Read::end;
-  if (!over && !line.empty() && line.back() == '\r') line.pop_back();
-  return over ? Read::too_long : Read::line;
+  if (over) {
+    line.clear();
+    return Read::too_long;
+  }
+  if (!line.empty() && line.back() == '\r') line.pop_back();
+  return Read::line;
 }
 
 bool StdioStream::write(std::string_view text) {
-  if (std::fwrite(text.data(), 1, text.size(), stdout) != text.size()) return false;
-  return std::fflush(stdout) == 0;
+  while (!text.empty()) {
+    const ssize_t put = ::write(_out, text.data(), text.size());
+    if (put < 0 && errno == EINTR) continue;
+    if (put <= 0) return false;
+    text.remove_prefix(static_cast<std::size_t>(put));
+  }
+  return true;
 }
 
 ThreadPool::ThreadPool(std::size_t threads, std::size_t queue_bound) : _bound(queue_bound) {

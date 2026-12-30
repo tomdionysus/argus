@@ -85,7 +85,7 @@ std::int64_t local_day(std::int64_t wall_seconds, std::int64_t utc_offset_second
   return local >= 0 ? local / 86'400 : -((-local + 86'399) / 86'400);
 }
 
-SessionLog::SessionLog(port::Files& files, const port::Clock& clock, std::string store_directory, std::int64_t self, std::int64_t parent)
+SessionLog::SessionLog(port::Files& files, const port::Clock& clock, std::string store_directory, std::int64_t self, std::int64_t parent, bool resumed)
     : _files(files), _clock(clock), _directory(sessions_of(store_directory)), _path(_directory + "/" + std::to_string(self)) {
   const std::int64_t now = _clock.wall_seconds();
   _record.parent = parent;
@@ -94,6 +94,10 @@ SessionLog::SessionLog(port::Files& files, const port::Clock& clock, std::string
   try {
     _files.make_directories(_directory);
     const std::string mine = std::to_string(self);
+    if (resumed) {
+      const auto kept = parse_session(_files.read(_path, kMaxRecord + 1).value_or(""));
+      if (kept && kept->parent == parent && !kept->ended) _record = *kept;
+    }
     for (const auto& entry : _files.list(_directory)) {
       if (!entry.regular || entry.name == mine) continue;
       const std::string path = _directory + "/" + entry.name;

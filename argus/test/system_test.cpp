@@ -8,10 +8,14 @@
 // The real adapters, against the real file system under the build tree and real programs.
 
 #include <gtest/gtest.h>
+#include <signal.h>
 #include <unistd.h>
 
 #include <atomic>
+#include <cerrno>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 
 #include "argus/system/system_files.h"
 #include "argus/system/system_process.h"
@@ -80,6 +84,95 @@ TEST_F(SystemFilesTest, TheStatusLineEndsAtItsDeadline) {
   EXPECT_EQ(result.out, "argus: status line timed out");
 }
 
+// The design ("A running server upgrades itself"): the built binary, serving a session over a
+// pipe, finds a new binary renamed over its own, checks it, and runs it in place: the same process
+// id, every request answered once and in order, no descriptor carried across, and the store's lock
+// taken cleanly by the new process. The new binary is a script that says it is 9.9.9 and runs the
+// built one, so the resumed server watches the built binary and moves no further.
+TEST_F(SystemFilesTest, ARunningServerUpgradesInPlace) {
+  const std::string binary = ARGUS_BINARY;
+  fs::create_directories(_root + "/bin");
+  fs::create_directories(_root + "/home");
+  fs::create_directories(_root + "/tree");
+  fs::copy_file(binary, _root + "/bin/argus");
+  fs::permissions(_root + "/bin/argus", fs::perms::owner_all);
+  std::ofstream(_root + "/tree/a.cpp") << "int alpha() { return 1; }\n";
+  std::ofstream(_root + "/wrapper") << "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'argus 9.9.9'; exit 0; fi\nexec '" << binary << "' \"$@\"\n";
+  fs::permissions(_root + "/wrapper", fs::perms::owner_all);
+  const auto call = [](int id) {
+    return "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) +
+           ",\"method\":\"tools/call\",\"params\":{\"name\":\"find\",\"arguments\":{\"name\":\"alpha\"}}}";
+  };
+  const std::string init =
+      R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t"}}})";
+  std::ofstream(_root + "/driver.sh") << "set -e\n"
+                                         "T=\"$1\"\n"
+                                         "cd \"$T/tree\" && git init -q .\n"
+                                         "mkfifo \"$T/in\"\n"
+                                         "HOME=\"$T/home\" \"$T/bin/argus\" mcp < \"$T/in\" > \"$T/out\" 2> \"$T/err\" &\n"
+                                         "pid=$!\n"
+                                         "exec 3> \"$T/in\"\n"
+                                         "fds() { if [ -d /proc/$pid/fd ]; then ls /proc/$pid/fd; else lsof -a -p $pid -Ff 2>/dev/null | sed -n "
+                                         "'s/^f\\([0-9][0-9]*\\)$/\\1/p'; fi | awk '$1 > 2' | wc -l; }\n"
+                                         "printf '%s\\n' '"
+                                      << init << "' '" << call(2)
+                                      << "' >&3\n"
+                                         "sleep 2\n"
+                                         "echo \"before $(fds | tr -d ' ')\" > \"$T/report\"\n"
+                                         "cp \"$T/wrapper\" \"$T/bin/.argus.new\" && mv \"$T/bin/.argus.new\" \"$T/bin/argus\"\n"
+                                         "printf '%s\\n' '"
+                                      << call(3)
+                                      << "' >&3\n"
+                                         "sleep 3\n"
+                                         "printf '%s\\n' '"
+                                      << call(4)
+                                      << "' >&3\n"
+                                         "sleep 2\n"
+                                         "echo \"command $(ps -o command= -p $pid)\" >> \"$T/report\"\n"
+                                         "echo \"after $(fds | tr -d ' ')\" >> \"$T/report\"\n"
+                                         "printf '%s\\n' '"
+                                      << call(5)
+                                      << "' >&3\n"
+                                         "sleep 1\n"
+                                         "exec 3>&-\n"
+                                         "wait $pid\n"
+                                         "echo \"status $?\" >> \"$T/report\"\n";
+  SystemProcess process;
+  const auto result = process.run({"sh", _root + "/driver.sh", _root}, _root, std::chrono::seconds(30), 4096);
+  ASSERT_TRUE(result.started);
+  ASSERT_FALSE(result.timed_out);
+  ASSERT_EQ(result.status, 0) << result.err;
+  const auto slurp = [](const std::string& path) {
+    std::ifstream in(path);
+    std::stringstream text;
+    text << in.rdbuf();
+    return text.str();
+  };
+  const std::string out = slurp(_root + "/out");
+  const std::string report = slurp(_root + "/report");
+  const std::string err = slurp(_root + "/err");
+  std::vector<std::string> lines;
+  std::stringstream split(out);
+  for (std::string line; std::getline(split, line);) lines.push_back(line);
+  ASSERT_EQ(lines.size(), 5u) << out << err;
+  for (int id = 1; id <= 5; ++id) {
+    EXPECT_NE(lines[id - 1].find("\"id\":" + std::to_string(id) + ","), std::string::npos) << lines[id - 1];
+    if (id > 1) {
+      EXPECT_NE(lines[id - 1].find("alpha"), std::string::npos) << lines[id - 1];
+      EXPECT_NE(lines[id - 1].find("\"isError\":false"), std::string::npos) << lines[id - 1];
+    }
+  }
+  EXPECT_NE(report.find("command " + binary + " mcp --resume {"), std::string::npos) << report << err;
+  EXPECT_NE(report.find("status 0"), std::string::npos) << report;
+  int before = -1, after = -1;
+  std::sscanf(report.c_str(), "before %d", &before);
+  if (const auto at = report.find("after "); at != std::string::npos) std::sscanf(report.c_str() + at, "after %d", &after);
+  EXPECT_GE(before, 0) << report;
+  EXPECT_LE(after, before) << "the resumed server holds no descriptor it did not open: " << report;
+  EXPECT_NE(err.find("moving to argus 9.9.9"), std::string::npos) << err;
+  EXPECT_EQ(err.find("argus error"), std::string::npos) << err;
+}
+
 TEST_F(SystemFilesTest, LockIsExclusiveAcrossHolders) {
   const std::string path = _root + "/lock";
   auto first = _files.lock(path, std::chrono::milliseconds(0));
@@ -118,6 +211,17 @@ TEST(SystemProcess, RunsAndCollectsOutput) {
   EXPECT_TRUE(slow.timed_out);
 }
 
+// The design: a child that passes its deadline is killed and reaped, leaving no process behind.
+TEST_F(SystemFilesTest, AChildPastItsDeadlineLeavesNothing) {
+  SystemProcess process;
+  const auto result = process.run({"sh", "-c", "echo $$ > \"$1/pid\"; exec sleep 5", "sh", _root}, _root, std::chrono::milliseconds(300), 100);
+  EXPECT_TRUE(result.timed_out);
+  const auto pid = std::stol(_files.read(_root + "/pid", 100).value_or("0"));
+  ASSERT_GT(pid, 0);
+  EXPECT_EQ(::kill(static_cast<pid_t>(pid), 0), -1) << "no child and no zombie";
+  EXPECT_EQ(errno, ESRCH);
+}
+
 // stderr is kept apart, so what git prints there never reaches what is parsed, and bounded.
 TEST(SystemProcess, KeepsTheErrorOutputApart) {
   SystemProcess process;
@@ -129,6 +233,41 @@ TEST(SystemProcess, KeepsTheErrorOutputApart) {
   EXPECT_EQ(loud.status, 0) << "a child that writes much to stderr is drained, not blocked";
   EXPECT_EQ(loud.out, "done");
   EXPECT_EQ(loud.err.size(), port::kMaxErrorOutput);
+}
+
+// The design: the server moves to a new binary only when no input waits in its own buffer.
+TEST(SystemRuntime, TheStdioStreamSaysWhenInputWaits) {
+  int in[2];
+  int out[2];
+  ASSERT_EQ(::pipe(in), 0);
+  ASSERT_EQ(::pipe(out), 0);
+  StdioStream stream(in[0], out[1]);
+  EXPECT_FALSE(stream.waiting());
+  ASSERT_EQ(::write(in[1], "one\ntwo\n", 8), 8);
+  std::string line;
+  ASSERT_EQ(stream.read_line(100, line), port::Stream::Read::line);
+  EXPECT_EQ(line, "one");
+  EXPECT_TRUE(stream.waiting()) << "the second line was read with the first";
+  ASSERT_EQ(stream.read_line(100, line), port::Stream::Read::line);
+  EXPECT_EQ(line, "two");
+  EXPECT_FALSE(stream.waiting());
+  ASSERT_EQ(::write(in[1],
+                    "three\r\n"
+                    "four",
+                    11),
+            11);
+  ::close(in[1]);
+  ASSERT_EQ(stream.read_line(100, line), port::Stream::Read::line);
+  EXPECT_EQ(line, "three");
+  ASSERT_EQ(stream.read_line(3, line), port::Stream::Read::too_long);
+  EXPECT_EQ(stream.read_line(100, line), port::Stream::Read::end);
+  EXPECT_TRUE(stream.write("answer\n"));
+  char got[16] = {};
+  EXPECT_EQ(::read(out[0], got, sizeof got), 7);
+  EXPECT_STREQ(got, "answer\n");
+  ::close(in[0]);
+  ::close(out[0]);
+  ::close(out[1]);
 }
 
 TEST(ThreadPool, RunsEveryTaskAndStops) {

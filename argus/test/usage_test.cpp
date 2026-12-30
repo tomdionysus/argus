@@ -91,6 +91,27 @@ TEST(Usage, ALogReplacesAReusedRecordAndRemovesEarlierDays) {
   EXPECT_FALSE(files.has(kSessions + "/junk"));
 }
 
+// The design: a server resumed by a new binary keeps the session's record, with its counts.
+TEST(Usage, AResumedLogKeepsItsRecord) {
+  test::FakeFiles files;
+  test::FakeClock clock;
+  {
+    SessionLog before(files, clock, kStore, 200, 100);
+    before.count();
+    before.count();
+  }
+  clock.set_wall(clock.wall_seconds() + 60);
+  SessionLog after(files, clock, kStore, 200, 100, true);
+  EXPECT_EQ(record_of(files, "200").total, 2u);
+  EXPECT_EQ(record_of(files, "200").started, clock.wall_seconds() - 60);
+  after.count();
+  EXPECT_EQ(record_of(files, "200").total, 3u);
+  // A record of another parent is not this session's, resumed or not.
+  put_record(files, "201", {77, 1, today(clock), 9, 9, false});
+  SessionLog other(files, clock, kStore, 201, 100, true);
+  EXPECT_EQ(record_of(files, "201").total, 0u);
+}
+
 TEST(Usage, TodaysCountStartsAgainAtMidnight) {
   test::FakeFiles files;
   test::FakeClock clock;

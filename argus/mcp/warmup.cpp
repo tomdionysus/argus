@@ -31,6 +31,11 @@ void Warmup::run(const Refresh& startup) {
   _done.notify_all();
 }
 
+bool Warmup::running() {
+  core::Lock lock(_mutex);
+  return _running;
+}
+
 std::optional<Indexed> Warmup::refresh(std::string& error) {
   {
     core::Lock lock(_mutex);

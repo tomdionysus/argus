@@ -32,6 +32,8 @@ class Warmup {
   // The startup refresh, given apart from a call's so that the two share no state; its answer is
   // dropped, and a failure is logged.
   void run(const Refresh& startup);
+  // Whether the startup refresh has begun and not yet finished.
+  bool running();
   // A call's refresh.
   std::optional<Indexed> refresh(std::string& error);
 

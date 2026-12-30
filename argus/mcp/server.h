@@ -47,7 +47,7 @@ class Server {
   using Call = std::function<ToolCall(const std::string& name, const Json& arguments)>;
 
   // `tools` is tools/list's array of tool descriptions; `version` the server's.
-  Server(Json tools, Call call, std::string version) : _tools(std::move(tools)), _call(std::move(call)), _version(std::move(version)) {}
+  Server(Json tools, Call call, std::string version);
 
   // The response line to one message, without its newline, or nothing for a notification.
   std::optional<std::string> handle(std::string_view message);
@@ -56,10 +56,21 @@ class Server {
   // answer has been written.
   void serve(port::Stream& stream, const std::function<void()>& after);
 
+  // What the server kept from initialize, to be carried into a binary that replaces it: the
+  // protocol version, the client's information and capabilities, and a digest of the tools it
+  // advertised. Null before initialize.
+  const Json& state() const { return _state; }
+  // Takes up a state another server kept, as if this one had seen its initialize. If the tools
+  // advertised then differ from this server's, serve first says the list changed.
+  void resume(const Json& state);
+
  private:
   Json _tools;
   Call _call;
   std::string _version;
+  std::string _digest;  // of _tools
+  Json _state;
+  bool _announce = false;
 };
 
 }  // namespace argus::mcp

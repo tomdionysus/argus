@@ -35,6 +35,10 @@ class Process {
  public:
   virtual ~Process() = default;
   virtual ProcessResult run(const std::vector<std::string>& argv, const std::string& directory, std::chrono::milliseconds deadline, std::size_t max_output) = 0;
+  // Replaces this process with `argv` on the same stdio and process id, flushing stdout first.
+  // Returns only if that could not be done, with the reason. Called from one thread, with no other
+  // thread at work.
+  virtual std::string replace(const std::vector<std::string>& argv) = 0;
 };
 
 }  // namespace argus::port

@@ -29,6 +29,7 @@
 #include "argus/mcp/server.h"
 #include "argus/mcp/status_line.h"
 #include "argus/mcp/tools.h"
+#include "argus/mcp/upgrade.h"
 #include "argus/mcp/usage.h"
 #include "argus/mcp/warmup.h"
 #include "argus/query/brief.h"
@@ -602,14 +603,30 @@ int gc_command(World& world, const std::vector<std::string_view>& args) {
 }
 
 // One session's MCP server on stdin and stdout. Each call refreshes the index first; the store is
-// folded once the answer has gone.
-int mcp_command(World& world) {
-  system::StdioStream stream;
+// folded once the answer has gone. Between answers it moves to a new binary installed over its own
+// (the design: "A running server upgrades itself"); `--resume <state>` is how that binary starts.
+int mcp_command(World& world, const std::vector<std::string_view>& args) {
+  const bool resumed = args.size() == 3 && args[1] == "--resume";
+  if (args.size() != 1 && !resumed) {
+    std::fputs("usage: argus mcp\n\nServes the tools over MCP on stdin and stdout, for one session.\n", stderr);
+    return 2;
+  }
+  mcp::Json state;
+  if (resumed) {
+    std::string error;
+    if (auto parsed = mcp::parse_json(args[2], error)) {
+      state = std::move(*parsed);
+    } else {
+      port::Logger(world.log, "mcp").warning("cannot read the state resumed from: " + error);
+    }
+  }
+  system::StdioStream stream(STDIN_FILENO, STDOUT_FILENO);
   std::optional<mcp::SessionLog> session;  // none without HOME: there is nowhere to keep it
   if (const auto where = index::locate(world.environment)) {
     const std::string root = index::find_root(world.files, world.environment.current_directory());
     const auto parent = world.environment.ancestors(1);
-    session.emplace(world.files, world.clock, store::store_directory(where->cache, root), world.environment.process_id(), parent.empty() ? 0 : parent[0]);
+    session.emplace(world.files, world.clock, store::store_directory(where->cache, root), world.environment.process_id(), parent.empty() ? 0 : parent[0],
+                    resumed);
   }
   // `last` is the serving thread's alone; the startup refresh keeps its own, and folds it before
   // any call may refresh.
@@ -651,6 +668,11 @@ int mcp_command(World& world) {
         return answer;
       },
       version);
+  if (resumed) server.resume(state);
+  // The check of a new binary runs on a thread of its own, never the indexer's workers; it is
+  // stopped before the Upgrade that posts to it goes.
+  system::ThreadPool checks{1, 1};
+  mcp::Upgrade upgrade(world.files, world.process, checks, port::Logger(world.log, "mcp"), world.environment.executable().value_or(""), version, root);
   warmup.begin();
   std::thread startup([&world, &warmup] {
     warmup.run([&world](std::string& error) -> std::optional<mcp::Indexed> {
@@ -665,7 +687,9 @@ int mcp_command(World& world) {
     if (pending && calls) calls->record(*pending);
     pending.reset();
     if (last) fold(world, *last->store);
+    upgrade.after_answer(!stream.waiting() && !warmup.running(), mcp::write_json(server.state()));
   });
+  checks.stop();
   startup.join();  // a session that ends at once still lets its first refresh finish its write
   if (session) session->end();
   return 0;
@@ -682,7 +706,7 @@ int statusline_command(World& world) {
     std::_Exit(0);
   }).detach();
   constexpr std::size_t kMaxInput = 1 << 20;
-  system::StdioStream stream;
+  system::StdioStream stream(STDIN_FILENO, STDOUT_FILENO);
   std::string input;
   for (;;) {
     std::string line;
@@ -823,7 +847,7 @@ int main(int argc, char** argv) {
     return 0;
   }
   World world;
-  if (args[0] == "mcp") return mcp_command(world);
+  if (args[0] == "mcp") return mcp_command(world, args);
   if (args[0] == "statusline") return statusline_command(world);
   if (args[0] == "index" || args[0] == "status") return status_command(world);
   using Verb = int (*)(World&, const std::vector<std::string_view>&, mcp::CallEntry&);

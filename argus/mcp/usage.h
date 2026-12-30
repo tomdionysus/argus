@@ -47,7 +47,9 @@ std::int64_t local_day(std::int64_t wall_seconds, std::int64_t utc_offset_second
 // call to fail.
 class SessionLog {
  public:
-  SessionLog(port::Files& files, const port::Clock& clock, std::string store_directory, std::int64_t self, std::int64_t parent);
+  // `resumed`: this process replaced the session's server, and keeps that server's record of this
+  // session when there is one.
+  SessionLog(port::Files& files, const port::Clock& clock, std::string store_directory, std::int64_t self, std::int64_t parent, bool resumed = false);
   void count();  // one call answered
   void end();    // the session is over
   const SessionRecord& record() const { return _record; }

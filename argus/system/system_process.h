@@ -18,6 +18,7 @@ class SystemProcess final : public port::Process {
  public:
   port::ProcessResult run(const std::vector<std::string>& argv, const std::string& directory, std::chrono::milliseconds deadline,
                           std::size_t max_output) override;
+  std::string replace(const std::vector<std::string>& argv) override;
 };
 
 }  // namespace argus::system

@@ -17,25 +17,52 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cstdio>
+#include <cstring>
 
 extern char** environ;
 
 namespace argus::system {
 
+namespace {
+
+bool private_pipe(int fds[2]) {
+#if defined(__linux__)
+  return ::pipe2(fds, O_CLOEXEC) == 0;
+#else
+  if (::pipe(fds) != 0) return false;
+  ::fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+  ::fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+  return true;
+#endif
+}
+
+}  // namespace
+
+std::string SystemProcess::replace(const std::vector<std::string>& argv) {
+  if (argv.empty()) return "nothing to run";
+  std::fflush(nullptr);
+  std::vector<char*> args;
+  for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
+  args.push_back(nullptr);
+  ::execv(args[0], args.data());
+  return std::strerror(errno);
+}
+
 port::ProcessResult SystemProcess::run(const std::vector<std::string>& argv, const std::string& directory, std::chrono::milliseconds deadline,
                                        std::size_t max_output) {
   port::ProcessResult result;
   if (argv.empty()) return result;
+  // Every end is close-on-exec, so no other child, nor a binary this process is replaced by,
+  // holds a pipe open; the child's own ends are put on 1 and 2 by dup2, which clears the flag.
   int pipe_fds[2];
-  if (::pipe(pipe_fds) != 0) return result;
+  if (!private_pipe(pipe_fds)) return result;
   int err_fds[2];
-  if (::pipe(err_fds) != 0) {
+  if (!private_pipe(err_fds)) {
     ::close(pipe_fds[0]);
     ::close(pipe_fds[1]);
     return result;
   }
-  ::fcntl(pipe_fds[0], F_SETFD, FD_CLOEXEC);
-  ::fcntl(err_fds[0], F_SETFD, FD_CLOEXEC);
 
   posix_spawn_file_actions_t actions;
   posix_spawn_file_actions_init(&actions);
@@ -50,12 +77,20 @@ port::ProcessResult SystemProcess::run(const std::vector<std::string>& argv, con
   posix_spawn_file_actions_addchdir_np(&actions, directory.c_str());
 #endif
 
+  posix_spawnattr_t attributes;
+  posix_spawnattr_init(&attributes);
+#if defined(__APPLE__)
+  // The child gets 0, 1 and 2 and nothing else this process holds.
+  posix_spawnattr_setflags(&attributes, POSIX_SPAWN_CLOEXEC_DEFAULT);
+#endif
+
   std::vector<char*> args;
   for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
   args.push_back(nullptr);
   pid_t pid = 0;
-  const int spawned = ::posix_spawnp(&pid, args[0], &actions, nullptr, args.data(), environ);
+  const int spawned = ::posix_spawnp(&pid, args[0], &actions, &attributes, args.data(), environ);
   posix_spawn_file_actions_destroy(&actions);
+  posix_spawnattr_destroy(&attributes);
   ::close(pipe_fds[1]);
   ::close(err_fds[1]);
   if (spawned != 0) {

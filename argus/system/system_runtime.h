@@ -51,11 +51,21 @@ class StderrLog final : public port::LogSink {
   core::Mutex _mutex;
 };
 
-// The process's stdin and stdout. Nothing else may write to stdout while it serves.
+// A client on two descriptors: the process's stdin and stdout when it serves, and nothing else may
+// write to that stdout. Input is read into the stream's own buffer, so it can say what waits.
 class StdioStream final : public port::Stream {
  public:
+  StdioStream(int in, int out) : _in(in), _out(out) {}
   Read read_line(std::size_t max, std::string& line) override;
   bool write(std::string_view text) override;
+  bool waiting() const override { return _at < _buffer.size(); }
+
+ private:
+  int _in;
+  int _out;
+  std::string _buffer;
+  std::size_t _at = 0;
+  bool _end = false;
 };
 
 // A fixed pool of threads with a bounded queue. Started by its constructor; stop() drains the

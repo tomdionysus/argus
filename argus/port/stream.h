@@ -31,6 +31,10 @@ class Stream {
   // Writes all of `text` and flushes it; false when the client has gone. Blocks only while the
   // client's pipe is full. Called from one thread.
   virtual bool write(std::string_view text) = 0;
+
+  // Whether input already read from the client waits in the stream's own buffer. Bytes still in
+  // the pipe are not counted: they outlive the process. Called from the reading thread.
+  virtual bool waiting() const = 0;
 };
 
 }  // namespace argus::port
