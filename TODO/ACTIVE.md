@@ -37,7 +37,11 @@ The state (2026-12-30, 17:10Z):
 paths): `~/.local/bin/argus`, registered at user scope with `alwaysLoad`,
 `mcp__argus__*` in `~/.claude/settings.json` (backup
 `settings.json.argus.bak`). The LDC tells the sessions; each picks the
-tools up when it restarts.
+tools up when it restarts. Since then, on `develop` and installed here
+(not cut; 343 tests): setup also sets the status line and writes the
+`/argus` slash command, and the server indexes its project as it starts
+(`COMPLETED.md`). The installed binary says 0.1.1 but is ahead of the tag
+until 0.1.2 is cut.
 
 Next, in order (Tom's answers, 2026-12-30):
 1. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,

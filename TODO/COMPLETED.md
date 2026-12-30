@@ -3,6 +3,35 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## The status line, `/argus` and indexing at start, after 0.1.1 (2026-12-30)
+
+Tom found no status line shown after the install, then "no index yet" on
+it. Neither was a fault of the status line: nothing turned it on, and no
+call had yet built the project's index. On `develop`, not cut.
+
+- `argus setup claude` sets `statusLine` in the user settings to this
+  binary's absolute path and `statusline`, refreshing every 10 s (the path
+  is absolute because `~/.local/bin` is on the PATH only in an interactive
+  zsh here). A status line that runs `argus statusline` from any path is
+  Argus's and is replaced in place; any other is left, and the report says
+  what to set by hand. `--remove` takes out only Argus's.
+- It writes the user skill `skills/argus/SKILL.md` beside the settings:
+  `/argus <verb> [arguments]` has Claude run this binary with them, `index`
+  with none, and show the output as printed; `disable-model-invocation`,
+  only that command in `allowed-tools`. A `SKILL.md` without Argus's
+  marker line is left; `--remove` deletes only Argus's. Whether
+  `$ARGUMENTS` is substituted inside a `!` pre-run block is undocumented,
+  so the skill does not rely on it; it costs a model turn.
+- `argus mcp` refreshes its project's index on a thread of its own as it
+  starts (`mcp::Warmup`), as the design's process model already said: the
+  handshake is answered at once (9 ms, as before), a call that arrives
+  meanwhile waits and then catches up, a failure at start is logged and
+  met again by the first call. Checked end to end on a scratch project:
+  indexed with no call made.
+- Installed to `~/.local/bin/argus` and set up on this Mac. 343 of 343 on
+  macOS (17 new: `StatusLineSetting.*`, `SlashCommand.*`, `Warmup.*` and
+  four `SetupClaude.*`), IoC check green.
+
 ## 0.1.1: upgrades while sessions run, and `argus setup claude` (2026-12-30)
 
 - U1: stores live at `~/.cache/argus/f<manifest>.<segment>.<structure>/
