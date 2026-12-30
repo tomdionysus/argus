@@ -3,6 +3,35 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.1.7: wrong answers from the 0.1.6 retests, one parse per root (2026-12-30)
+
+Under the iteration cycle. 403 of 403.
+
+- A callee bound by a parameter or local in scope reads "local", never
+  another file's definition; JS and TS declare their parameters and locals
+  (Tenkai 68, 13). `Refs.ACallOfAParameterOrALocalIsLocal`.
+- A doc comment's grep hit is labelled with the member it documents
+  (Tenkai 69). `Grep.LabelsADocCommentWithWhatItDocuments`.
+- `refs includes` of a path the index does not hold lists only includes
+  written as exactly it, "as written; it is not in the index"; a basename is
+  never "resolved by path" (Dannan 71).
+  `Refs.NothingResolvesToAPathNotInTheIndex`.
+- grep takes `--path` and `-n` (a no-op); refs given a second word says to
+  narrow with `--path`; the usage puts `status` beside `index` (Dannan,
+  Forest Quest, Ilmarinen, Dagda, AthenaSIP).
+  `SystemFilesTest.GrepTakesPathAndN`.
+- A refresh with more than 64 files to read holds the store's `build` lock
+  for its parse and stats again under it, so ten servers starting on one
+  root parse it once; it says "0 indexed (n by another process
+  meanwhile)". The upgrade's warm-up runs `index --background` at a lower
+  priority (the LDC, accepted). Dannan cold: one 1.98 s, ten together 2.2 s
+  (24.1 s before). `Indexer.ABuildThatWaitedForAnotherParsesNothingAgain`,
+  `Indexer.ASmallChangeTakesNoBuildLock`, the status and upgrade tests.
+- A function in an anonymous namespace is its own file's (Tir ML).
+  `Refs.AnAnonymousNamespaceFunctionIsItsOwnFiles`.
+- brief's overrides keep to the method's language family (Forest Quest).
+  `Brief.AnOverrideIsInTheMethodsOwnLanguage`.
+
 ## 0.1.6: servers upgrade themselves, the call log, a status line deadline (2026-12-30)
 
 Under the iteration cycle; the upgrade accepted by the LDC as a patch.
