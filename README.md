@@ -39,20 +39,24 @@ Status: 0.1.0, the first release, for macOS and Linux. It serves `map`,
    With MacPorts add `-DCMAKE_PREFIX_PATH=/opt/local` to the first
    `cmake`.
 
-3. Register it with Claude Code once, for every project:
+3. Register it with Claude Code once, for every project. `alwaysLoad`
+   keeps its tools loaded at the start of every session, rather than
+   behind tool search, where Claude has to look for them first:
 
    ```
-   claude mcp add --scope user argus -- argus mcp
+   claude mcp add-json --scope user argus '{"type":"stdio","command":"argus","args":["mcp"],"alwaysLoad":true}'
    ```
 
    If `argus` is not on the `PATH` Claude Code starts servers with, give
-   its full path (`-- ~/.local/bin/argus mcp`).
+   its full path as `command` (`/Users/you/.local/bin/argus`). The plain
+   `claude mcp add --scope user argus -- argus mcp` works too, without
+   `alwaysLoad`.
 
 4. Let its tools run without a permission prompt each time. They only read.
    In `~/.claude/settings.json`:
 
    ```
-   { "permissions": { "allow": ["mcp__argus"] } }
+   { "permissions": { "allow": ["mcp__argus__*"] } }
    ```
 
 5. Start a new Claude Code session in any project. `/mcp` lists `argus`
