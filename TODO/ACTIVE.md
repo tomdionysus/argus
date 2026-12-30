@@ -25,7 +25,7 @@ State (2026-12-30, late):
   Tom.
 
 In progress: 0.1.8, a patch (LDC: "merged overloads, Nightcap 63 and 64,
-and the quiet-moment move"). Done and committed, 405 tests:
+and the quiet-moment move"). Done and committed:
 - a1779f8: Tenkai's 68 retest was red on 0.1.7: stores built by 0.1.6 kept
   0.1.6's parses, since cb84951 changed what the walks write without
   raising `core::structure_version`, and the pin hashed neither an
@@ -39,21 +39,23 @@ and the quiet-moment move"). Done and committed, 405 tests:
   Tir ML's case: "8 calls to tirml::text::split_words (3 overloads, not
   told apart)". Splitting the count by arity needs call arity in the
   occurrences: later, with (b).
+- 89287fe: Nightcap 63. A top-level JS/TS declaration a module does not
+  export is its file's own candidate (`Resolver::module_own`); a use in
+  another file is ruled out, and a file holding its own declaration of the
+  name means that one. Members are not file-local. Nightcap's case: `brief
+  Standing --path common/types.ts` now lists types.ts and Streets.ts only.
+- 5dc6a43: Nightcap 64. The CMake walk records a use for each name a target
+  command (`target_*`, `add_dependencies`, `set_target_properties` before
+  PROPERTIES) gives, keywords and expressions left out; with one CMake
+  target of the name, CMake uses resolve to it. Structure 5 (pin raised).
+  Nightcap's case: "8 references to nightcap_warnings". 407 tests.
 Next for 0.1.8, in order:
-1. Nightcap 63 (in hand): a top-level TS/JS declaration that is not
-   exported, in a file that is a module, is its file's own candidate (as
-   shell and anonymous namespaces are, `Resolver::candidates`); members of
-   it too. Then check the judge keeps an own-file candidate's uses to its
-   file. Case: `brief Standing --path common/types.ts` in nightcap_example
-   merges common/types.ts:26, src/BuildView.ts:24, tools/TownPreview.ts:25.
-2. Nightcap 64: refs on a CMake target ("no references" against 8 uses in
-   `target_*`): index the uses, or say CMake uses are not indexed.
-3. The quiet-moment move (LDC: keep the guards, add a red): once the check
+1. The quiet-moment move (LDC: keep the guards, add a red): once the check
    has passed, move at the next quiet moment, not the next answer. Today
    the first answer after an install starts the check and the second
    moves (Dannan saw two parallel calls both answer from 0.1.6).
-4. `--kind <k>` on the CLI's refs as the MCP tool names it (Tenkai).
-5. Version, the cycle, install, then one line to the LDC (version, count,
+2. `--kind <k>` on the CLI's refs as the MCP tool names it (Tenkai).
+3. Version, the cycle, install, then one line to the LDC (version, count,
    servers before and after, open (a) cases) and retest notes to each
    session directly (LDC, 2026-12-30: copy the LDC only on hangs, pile-ups,
    regressions and what needs Tom).
