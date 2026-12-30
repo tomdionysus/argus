@@ -6,43 +6,43 @@ The design is in `TODO/2026-12-29-design.md`. Tom asked for autonomous
 development towards an installable release (2026-12-29) and confirmed the
 iteration cycle (Decisions); questions go to him interactively.
 
-State (2026-12-30, 21:30Z):
-- 0.1.5 is cut, installed and ACCEPTED by the LDC (record in
-  COMPLETED.md, 358 tests). Structure version 3, stores under `f1.1.3/`.
-  Confirmed by the reporters: Dannan (55), Dagda (span, 56, 49),
-  AthenaSIP (40), Forest Quest (37), Ilmarinen (43).
-- Process figures at 0.1.5: 10 `argus mcp`, one per session, 0 children,
-  RSS 7-98 MB, statusline 0.02 s, warm find 0.10 s.
+State (2026-12-30, late):
+- 0.1.6 is cut, pushed and installed (commit d5e552a, 395 tests, record
+  in COMPLETED.md), reported to the LDC. Running servers now upgrade
+  themselves between answers. The ten sessions were 0.1.5 at the install
+  (same 10 pids after it, no new processes), so each needs one last
+  restart or /mcp reconnect; later tags reach them with no restart.
+- The call log starts with 0.1.6 servers: per-tool figures go to the LDC
+  with the benchmark.
 
-In progress: 0.1.6, a patch tag (design: "The call log", "The status
-line's guard", the `\|` note under "Regular expressions", and "A running
-server upgrades itself").
-Done and committed, 395 tests: `Files::append`; `mcp/call_log`; the
-marks; every MCP and CLI call logged; the status line as
-`mcp::run_status_line` with its lock and the root's 1 s watchdog, proved
-on the built binary (`SystemFilesTest.TheStatusLineEndsAtItsDeadline`);
-grep's `\|` fallback (`Grep.ReadsABasicAlternationWhenTheLiteralFindsNothing`);
-the upgrade of running servers (Tom, through the LDC: "new versions should
-be installed automatically for the other agents to use"), accepted by the
-LDC as a patch with six conditions, each with its red: `mcp/upgrade`,
-`Server::state`/`resume` with `tools.listChanged`, `Process::replace`,
-`Stream::waiting`, close-on-exec pipes, `mcp --resume <state>` in the root.
-It is proved end to end on the built binary
-(`SystemFilesTest.ARunningServerUpgradesInPlace`: same pid, no new fds,
-answers 1 to 5) and by hand in build/scratch. `cmake --install` already
-writes a new inode, so a running server sees it.
-Left, in order:
-1. README: the status line paragraph, the call log, grep's `\|`, the
-   upgrade.
-2. Version 0.1.6 (CMakeLists, core_test, README status, COMPLETED.md),
-   the cycle, the LDC report with per-tool figures from the log, the
-   server count and pids before and after the install (the same pids, no
-   new processes), and the
-   process figures.
+In progress: 0.1.7, a patch: wrong answers Tenkai found (0.1.5 retest,
+detail given), ahead of the benchmark because an unmarked wrong answer
+breaks "no answer wrong without a mark":
+1. 68: `refs ServerFinder.open callees` gives `resolve ->
+   tools/shadows.ts:45`. `resolve` is a parameter of the arrow passed to
+   `new Promise((resolve) => ...)` (lib/ServerFinder.ts:138, calls at 143
+   and 150); shadows.ts:45 is a top-level const in a script ServerFinder
+   never imports. A callee bound by a parameter or local in scope is
+   "local", never another file's definition; and a JS/TS top-level
+   definition in another file is reached only through an import. `finish`
+   (146, a local const arrow) reads "not defined in the index" and should
+   read "local" (Tenkai's 13).
+2. 69: `grep wss://` labels line 98, a JSDoc comment above `own ():
+   string {` (99) in class ServerFinder, "ServerFinder"; it should be
+   "ServerFinder.own", the member the comment documents, as show and
+   brief already attach it.
+   `socket.close()` on a local `let socket: FinderSocket` (139) giving 24
+   unrelated closes is (b), typed TS locals.
 Then the benchmark (I1): about 20 real lookups against grep plus Read,
 giving time, bytes and tokens, and whether each was right. It goes with
 every tag, together with the process watch.
-Small items that may ride along: after an upgrade `argus index` says "0
+Small items that may ride along: each session's
+`calls/statusline-<session>.lock` is never removed; `gc` (or the call
+log's rotation) should remove those of sessions gone. Tenkai's other
+0.1.5 cases sit in (b)
+(blit callers), (c) (addAsset's tests, Scene with path, as 63), (d) (find
+about ranks the TODO markdown first) and the map budget fill (map lib is
+one line). After an upgrade `argus index` says "0
 indexed" when an earlier query has already rebuilt the store, and should
 say so (Dannan). A callee whose own type is unindexed reads "through a
 base:" although the definition listed is an override; it should read
@@ -139,7 +139,10 @@ refresh line says "tracked and untracked, not ignored"; `readOnlyHint`;
 inner suffix; brief of a path points to map.
 
 Who waits on what:
-- The LDC waits on the 0.1.6 report, then the root-argument design.
+- The LDC has the 0.1.6 report; it waits on the benchmark, then the
+  root-argument design.
+- Tenkai retests 68 and 69 with 0.1.7 (reconnects onto 0.1.6 at the
+  Maintainer's /mcp).
 - Every reporter waits on its retest of the groups above. Dannan retests
   (b), Dagda retests (c), Forest Quest 59 and Ilmarinen 60. Nightcap
   retests 63 to 66 and the map count. Ilmarinen (0.1.5 retest, answered):
