@@ -150,6 +150,17 @@ TEST(Brief, SaysWhatAMethodOverrides) {
             "tests: no calls; 1 through a base\n");
 }
 
+// A C++ method overrides only a C++ one: a TypeScript class of the same name as its base is
+// another program's (Forest Quest, 0.1.6: Groundkeeper::tend listed common/Keeper.ts).
+TEST(Brief, AnOverrideIsInTheMethodsOwnLanguage) {
+  World w;
+  w.files.put(kRoot + "/web/session.ts", "export class Session {\n  open(peer: string): boolean { return true }\n}\n");
+  const auto out = w.run({.name = "Tcp::open"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_NE(out.text.find("overrides:\n  net/session.cpp:3  net::Session::open\n"), std::string::npos) << out.text;
+  EXPECT_EQ(out.text.find("web/session.ts"), std::string::npos) << out.text;
+}
+
 // A type and its constructors are one definition. Every reference is counted, the tests apart,
 // and the types naming it as a base are listed.
 TEST(Brief, BriefsATypeWithItsConstructors) {

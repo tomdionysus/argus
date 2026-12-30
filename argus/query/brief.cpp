@@ -300,6 +300,9 @@ BriefOutcome brief(port::Files& files, const std::string& root, const store::Sna
     for (std::size_t i = 0; i < set.all.size(); ++i) {
       const Candidate& other = set.all[i];
       if (i == primary || !other.member || other.scope == candidate.scope) continue;
+      const core::Language own = candidate.definitions.front().file->record.language;
+      if (!std::any_of(other.definitions.begin(), other.definitions.end(), [&](const Definition& d) { return one_family(d.file->record.language, own); }))
+        continue;
       const bool over = resolver.derives(candidate.scope, other.scope);
       if (!over && !resolver.derives(other.scope, candidate.scope)) continue;
       const Definition& d = other.definitions.front();

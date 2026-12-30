@@ -33,6 +33,10 @@ namespace argus::query {
 // which the text does not say.
 enum class Sure : std::uint8_t { ruled_out = 0, by_name, related, resolved };
 
+// Whether a name written in one language may be bound to a definition written in the other: C
+// and C++ are one family, and so are JavaScript and TypeScript.
+bool one_family(core::Language a, core::Language b);
+
 // A scope without the parts an anonymous namespace adds: what is in one is reached from around it.
 std::string clean(std::string_view scope);
 

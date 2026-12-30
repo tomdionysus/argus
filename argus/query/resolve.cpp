@@ -32,9 +32,6 @@ bool script(core::Language language) {
   return language == core::Language::javascript || language == core::Language::typescript || language == core::Language::tsx;
 }
 
-// Whether a name written in one language may be bound to a definition written in the other.
-bool one_family(core::Language a, core::Language b) { return a == b || (c_family(a) && c_family(b)) || (script(a) && script(b)); }
-
 // A kind whose definitions hold members.
 bool holds_members(SymbolKind kind) {
   return kind == SymbolKind::class_ || kind == SymbolKind::struct_ || kind == SymbolKind::union_ || kind == SymbolKind::interface ||
@@ -126,6 +123,8 @@ std::vector<std::string_view> words_of(core::Language language, std::string_view
 }
 
 }  // namespace
+
+bool one_family(core::Language a, core::Language b) { return a == b || (c_family(a) && c_family(b)) || (script(a) && script(b)); }
 
 std::string clean(std::string_view scope) {
   std::string out(scope);
