@@ -3,6 +3,24 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.1.4: annotation macros, every piece counts (2026-12-30)
+
+The first group of the iteration cycle (Tom, 2026-12-30). 349 of 349.
+
+- C and C++ are read through their macros: an export macro between
+  `class`, `struct` or `union` and the name (`class DAGDA_EXPORT Node`), and
+  a call-shaped macro after a declarator (`_m DANNAN_GUARDED_BY(x)`,
+  `void f() REQUIRES(m)`), are blanked byte for byte in the text the parser
+  reads. Types keep their names, bases and members; the macro is neither
+  a definition nor a call (Dannan, Dagda, Lugh: theme (a); Dagda 50, a bare
+  call inside Node::open, now resolves). `Lang.AnExportMacroIsNotTheTypesName`,
+  `Lang.AnAnnotationMacroIsNotADefinitionOrACall`. `core::structure_version`
+  is 2 and the pinned sample holds a macro case, so every store (now under
+  `f1.1.2/`) is built again on first use.
+- find's word fallback counts every piece of the name: one the index never
+  keeps (a stop word, too short or too long) means no fallback (Forest
+  Quest's `NoSuchThingAnywhere`). `FindWords.AFallbackCountsThePiecesTheIndexDrops`.
+
 ## 0.1.3: removed files leave the cache, a stricter miss (2026-12-30)
 
 From the sessions' first usefulness reports. 346 of 346.
