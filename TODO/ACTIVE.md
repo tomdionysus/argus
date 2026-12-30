@@ -9,11 +9,11 @@ iteration cycle (Decisions); questions go to him interactively.
 State (2026-12-30, late):
 - 0.1.8 is tagged (42ebfb1, 411 tests, record in COMPLETED.md), pushed and
   installed; the LDC has its line. 10 servers before and after, same pids.
-- Retests on 0.1.8: Nightcap 63 and 64 closed; Tir ML 2 closed; Tenkai 68
-  closed on the CLI. Tenkai's MCP calls were answered by 0.1.7 before its
-  server moved (0.1.7's rule moves on the answer after the check, and the
-  check's `index --background` takes seconds; reproduced with a 0.1.7
-  build), so a rerun was asked. Dannan saw no pile-up.
+- Retests on 0.1.8: Nightcap 63 and 64, Tir ML 2, Tenkai 68 (CLI and
+  MCP) all closed. Tenkai's first MCP calls were answered by 0.1.7 before
+  its server moved (0.1.7's rule; reproduced). The LDC verified: 10 pids
+  alive, 11 processes, and set 0.1.9's order as below. Dannan saw no
+  pile-up.
 - The agents' agreement is settled (Decisions; README "What the answers
   mean"). Benchmark lookups are in `bench/lookups.md`. Whether the
   benchmark runs ahead of (b) is asked of Tom.
@@ -35,7 +35,7 @@ upgrade's warm-up; per-version directories so old and new servers do not
 thrash; `gc` removes old ones). Recommended.
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; `~/.cache/argus` keeps f1.1.1 to f1.1.4 and a stray
-`0b06e7212413448f` directory (for `gc`);.
+`0b06e7212413448f` directory (for `gc`).
 
 New reports filed, not in 0.1.7: Forest Quest 2 (find's "1 file" count
 against 5 listed), 3 (LLMS.yaml `path` as a list), 4 (name-only across
