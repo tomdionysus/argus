@@ -121,7 +121,11 @@ cmake --install build/release --prefix ~/.local
 The install writes a new file, not over the old one. A server already
 running notices this after its next answer and checks the new binary: it
 must run, print its version, and differ from the running version. The new
-binary then brings the index up to date. At the next quiet moment (the
+binary then brings the index up to date, at a lower priority than the
+sessions (`argus index --background`). However many servers move at once,
+a large build of one root is parsed once: the first holds the store's build
+lock, and the others wait for it and find the work done ("0 indexed (809 by
+another process meanwhile)"). At the next quiet moment (the
 answer written and no request waiting) the server becomes the new one on
 the same process and pipes, with what the session's `initialize` said. If
 the new binary fails its check, the server keeps serving, logs why once,
