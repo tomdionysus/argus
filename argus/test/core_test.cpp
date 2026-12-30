@@ -16,7 +16,7 @@ namespace argus::core {
 namespace {
 
 TEST(Version, IsTheProjectVersion) {
-  EXPECT_STREQ(version, "0.1.5");
+  EXPECT_STREQ(version, "0.1.6");
   EXPECT_EQ(version_major, 0);
   EXPECT_EQ(version_minor, 1);
 }
