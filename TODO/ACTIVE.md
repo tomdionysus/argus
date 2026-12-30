@@ -23,13 +23,92 @@ The state (2026-12-30, 17:00Z):
   Argus server at all: the status line says "not serving this session"
   and they must restart. The LDC tells them, and collects their faults.
 
+0.1.3 (cut 30 Dec on Tom's word; moved to COMPLETED once installed and checked):
+- Done, 344 of 344: a store whose older segments hold a removed file folds
+  at the next fold whatever its count (`Snapshot::holds_removed`,
+  `Store::compact`; red `Indexer.ARemovedFileLeavesTheCacheAtTheNextFold`;
+  `Store.CompactionFoldsSegmentsAndRemovesOrphans` now replaces where it
+  removed). tomcully.com's CV/ text is still in its store's segment 1
+  (615 CV-only words, 81 whole lines, checked without printing); the next
+  fold under 0.1.3 erases it: then recheck and tell the LDC.
+- Done, 346 of 346: find's stricter fallback. A bare name that finds
+  nothing takes only definitions in code (no file, part or heading) that
+  hold every word, under "no definition named X; the nearest by words, not
+  by the name: " (`FindWords.AFallbackNeedsEveryWordOfTheName`,
+  `AFallbackTakesNoHeading`). Macha's `NoSuchThingAnywhere`, tomcully.com's
+  and Forest Quest's misses now answer "no definition named".
+- Done: an unknown CLI word says it is not a command; a word with a space
+  says it came as one word (zsh's unsplit `$c`); only `history` is "not
+  available yet". Checked by running the binary (the root has no unit test).
+- Done, 346 of 346: the status line reads `workspace.project_dir` before
+  `current_dir` and `cwd`, so a `cd` into a worktree no longer shows "no
+  index yet" (Dagda; design text added; `StatusLine.ReadsWhatClaudeCodeGives`).
+- Not faults: CLI exits (6, 20). Every refusal and usage error exits 2, an
+  empty find 0, run without a pipe; the reports read a pipe's status.
+- Tom: "Cut 0.1.3, install"; root and HEAD only when they differ, with item 1.
+- Then cut 0.1.3, install (standing yes), tell the LDC the version, commit
+  and settings diff (none).
+- Solved, not an Argus fault: "MCP tools do not load after a restart" was
+  Forest Quest, a background session (`claude daemon`, its process 47847
+  since 25 Dec 19:33). Tom's restart was `claude attach 67707e39`, which
+  reattaches to the same process and never rereads MCP config. A fresh
+  `claude -p` in that tree lists all six tools. Remedy: end that
+  background session and resume it in a new process, or `/mcp` reconnect.
+- Usefulness reports in (30 Dec, 17:00-17:30Z: Macha, Tenkai, tomcully.com,
+  Forest Quest, Dannan, Dagda, AthenaSIP, Nightcap, Tir ML, Ilmarinen; LDC
+  numbering to 31). Themes, by cost: (a) BLOCKING for Dannan, Dagda, Lugh:
+  `class DANNAN_API X` / `struct DAGDA_EXPORT X` not a type, members lost;
+  `T _m DANNAN_GUARDED_BY(m)` indexed as a definition named the macro, and
+  REQUIRES/EXCLUDES counted as calls. (b) call resolution: shared_ptr,
+  unique_ptr, auto/self, returned references, member chains, typed TS
+  fields, params and `new` locals, inferred returns; field writes; sibling
+  members to out-of-line definitions; locals never bind to globals.
+  (c) name-only matches: same language only, never prod into tests, only
+  callables for a call, drop receivers resolved to other types, a qualifier
+  naming no indexed namespace means "outside the index"; fold std callees
+  to one line. (d) find miss noise (in hand), markdown ranked over code,
+  case-folded matches unsaid. (e) roots: per-query root and worktrees (item
+  1), extra read-only roots for dependencies, named ignored paths.
+  (f) smaller: test macros (TEST, MACHA_FAST_TEST) as definitions; refs
+  Agreement::stop where show resolves it; brief's path ignored in TS (12);
+  includes matching system <time.h> by basename; Lua not indexed, YAML in
+  the lang list with no outline; map budget fill and public-first symbols;
+  show of markdown sections; show past-end MCP refuses, CLI clamps; CLI
+  errors exit 0 (20); counts uses vs lines (21, 27); one-line function
+  labels. Full texts are in this session's transcript of 30 Dec.
+
 Next, in order:
+0. The sessions' fault reports through the LDC (2026-12-30), each a red
+   first. Checked and not Argus's: 1 (the CLI answering "not available
+   yet": Tenkai's loop ran `$A $c` in zsh, which passes "map lib/Asset.ts"
+   as one word; the message should still quote the whole word and say it is
+   no verb) and 6 (a refusal exits 2 here; the 0 was a pipe's). Accepted:
+   - 2. `struct DAGDA_EXPORT X` (an export macro) is not seen as a type, so
+     map, find and refs miss most of Dagda, Dannan and Lugh.
+   - 4, 8, 9. Calls left "by name only" or uncounted: on a reference a
+     function returns (`gate_of(x).close()`), through `shared_ptr`,
+     `unique_ptr` and `auto` receivers, `self->m()` in a lambda; a function
+     passed as a value is no caller, so brief says "callers: none" while
+     refs lists uses: brief must count those uses apart.
+   - find's word fallback (Macha, Nightcap, Dannan, Tenkai, Forest Quest):
+     Tom (2026-12-30): keep it, but only definitions holding every word of
+     the name, under an unmistakable "not found" first line.
+   - 5. brief's hint for a name of many definitions names `path`; and
+     `path:name` is taken.
+   - 11. Untracked files that are not ignored are indexed, as designed; the
+     refresh line must say "tracked and untracked, not ignored", and a file
+     that leaves the set must leave the store's cache files too.
+   - 10. `readOnlyHint: true` on every tool; `statusline` with no JSON
+     says it reads Claude Code's status JSON on stdin; `.yaml.example`
+     and kin classified by the inner suffix; brief of a path points to map.
 1. Gap reports from the sessions, through the LDC. The first, from Macha:
    trees that are not git roots (frozen copies under a git-ignored
    `build/scratch/`) cannot be indexed, so a query cannot reach them. Wanted:
    a way to name such a root, keeping the refusal outside it; and a check
    that a worktree with a `.git` file is its own root (`find_root` says
-   yes). Needs design text and Tom's word before code.
+   yes). Tom's answer (2026-12-30): both, the explicit root argument on
+   every tool and verb first, then a configured list of extra trees.
+   Design text next, then tests, then code.
 2. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,
    then I7. Q1 and Q5 are still Tom's.
 3. Item 5's Linux run with `fuzz_project` (none since the rename); links
@@ -259,10 +338,19 @@ Questions for Tom, each with a recommendation:
   docs):** tool search defers MCP tools by default, so the README
   registers with `add-json` and `"alwaysLoad": true`; the allow rule is
   `mcp__argus__*` (a bare `mcp__argus` is not the documented form).
+- **An answer names its root and HEAD only when they differ (2026-12-30,
+  Tom, "Only when it differs"):** the root and HEAD go on an answer only
+  when the session's directory lies outside the root served or on another
+  branch; nothing extra otherwise. Reason: a guard against wrong-tree
+  answers without ten tokens on every call. It ships with the root
+  argument (item 1).
 - **Only tagged builds are installed (2026-12-30, Tom):** a develop build had
   been installed over `~/.local/bin/argus` without his word; he chose to cut
   0.1.2 and install that. Reason: every session runs the installed binary,
-  so it must match a tag, and replacing it needs his fresh yes.
+  so it must match a tag. Since then (Tom, 2026-12-30, "Yes you do") Argus
+  has a standing yes to update `~/.local/bin/argus` and its setup; after
+  each update the LDC gets the version, the commit and any `settings.json`
+  diff, so it can tell the sessions.
 
 - **The project tier is read when `map` answers, not stored (2026-12-30,
   mine):** the design's store had held "the LLMS.yaml as read"; reading
