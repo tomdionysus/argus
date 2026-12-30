@@ -428,6 +428,27 @@ TEST(Refs, AnAnonymousNamespaceFunctionIsItsOwnFiles) {
   EXPECT_EQ(out.text.find("converse"), std::string::npos) << out.text;
 }
 
+// The text does not choose between overloads, so a resolved answer on a name with several says it
+// merged them (Tir ML's split_words); a declaration and its definition are one, whatever their
+// parameters are named or defaulted to.
+TEST(Refs, MergedOverloadsAreSaid) {
+  World w;
+  w.files.put(kRoot + "/t/search.h", "namespace t {\nvoid split(int text, const F<bool(int)>& word);\nvoid once(int fd = 0);\n}\n");
+  w.files.put(kRoot + "/t/splitter.h", "namespace t {\nvoid split(int text, const F<void(char)>& word);\nint split(int text);\n}\n");
+  w.files.put(
+      kRoot + "/t/splitter.cpp",
+      "#include \"t/splitter.h\"\nnamespace t {\nvoid split(int s, const F<void(char)>& w) {}\nint split(int) { return 0; }\nvoid once(int peer) {}\n}\n");
+  w.files.put(kRoot + "/t/use.cpp", "#include \"t/search.h\"\n#include \"t/splitter.h\"\nvoid u() { t::split(1, f); t::split(2); t::once(); }\n");
+  auto out = w.run({.target = "t::split", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.substr(0, out.text.find('\n')),
+            "2 calls to t::split (3 overloads, not told apart)  (t/search.h:2, t/splitter.cpp:3, t/splitter.cpp:4, ...)")
+      << out.text;
+  out = w.run({.target = "t::once", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.substr(0, out.text.find('\n')), "1 call to t::once  (t/search.h:3, t/splitter.cpp:5)") << out.text;
+}
+
 TEST(Refs, ACallOfAParameterOrALocalIsLocal) {
   World w;
   w.files.put(kRoot + "/lib/finder.ts",

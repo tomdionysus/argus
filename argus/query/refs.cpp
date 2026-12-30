@@ -512,6 +512,12 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
     return places;
   };
 
+  // The text does not choose between overloads: a target with several says its calls are theirs.
+  const auto merged = [](const Candidate& c) {
+    const std::size_t n = overloads(c);
+    return n > 1 ? " (" + std::to_string(n) + " overloads, not told apart)" : std::string();
+  };
+
   // The parts in order: the resolved hits, once for each target they resolve to when the target
   // names several definitions, then those through a base, then those matched by name only.
   struct Part {
@@ -524,7 +530,7 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
     for (const std::size_t t : targets) {
       const bool owns =
           std::any_of(entries.begin(), entries.end(), [&](const Entry& e) { return std::find(e.owners.begin(), e.owners.end(), t) != e.owners.end(); });
-      if (owns) parts.push_back({0, t, "to " + std::string(set.all[t].qualified) + "  (" + places_of(set.all[t]) + "):"});
+      if (owns) parts.push_back({0, t, "to " + std::string(set.all[t].qualified) + merged(set.all[t]) + "  (" + places_of(set.all[t]) + "):"});
     }
   } else {
     parts.push_back({0, std::nullopt, ""});
@@ -598,7 +604,7 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
     return out;
   }
   std::string who = request.target + ", which names " + plural(targets.size(), "definition", "definitions");
-  if (targets.size() == 1) who = std::string(set.all[targets[0]].qualified) + "  (" + places_of(set.all[targets[0]]) + ")";
+  if (targets.size() == 1) who = std::string(set.all[targets[0]].qualified) + merged(set.all[targets[0]]) + "  (" + places_of(set.all[targets[0]]) + ")";
   std::string head = counts[0] > 0 ? counted(counts[0]) + " to " + who : none + who;
   if (counts[1] > 0) head += "; " + std::to_string(counts[1]) + (counts[0] > 0 ? " more" : "") + " through a base";
   if (counts[2] > 0) head += "; " + std::to_string(counts[2]) + (counts[0] + counts[1] > 0 ? " more" : "") + " matched by name only";

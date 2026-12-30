@@ -256,6 +256,7 @@ BriefOutcome brief(port::Files& files, const std::string& root, const store::Sna
   std::string head = std::string(candidate.qualified) + "  " + std::string(core::symbol_kind_name(kind)) + "  ";
   for (std::size_t i = 0; i < candidate.definitions.size() && i < max_places; ++i) head += (i == 0 ? "" : ", ") + place_of(candidate.definitions[i]);
   if (candidate.definitions.size() > max_places) head += ", ...";
+  if (const std::size_t n = overloads(candidate); n > 1) head += "  (" + std::to_string(n) + " overloads, not told apart)";
   head += "\n" + described(files, root, candidate);
 
   // The uses, judged as refs judges them, the tests apart; in each the project's own code first.

@@ -8,6 +8,9 @@
 #include "argus/query/resolve.h"
 
 #include <algorithm>
+#include <cctype>
+#include <optional>
+#include <set>
 
 #include "argus/lang/types.h"
 #include "argus/query/grep.h"
@@ -139,6 +142,113 @@ bool ends_scoped(std::string_view a, std::string_view b) {
   if (a.size() <= b.size() || !a.ends_with(b)) return false;
   const std::string_view before = a.substr(0, a.size() - b.size());
   return before.ends_with("::") || before.ends_with(".");
+}
+
+namespace {
+
+bool name_char(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$'; }
+
+// One parameter's type: its default and its name dropped, its spaces gone. `name: type` (as
+// TypeScript and Python write it) is its type; an untyped name is any type.
+std::string parameter_type(std::string_view p, bool typed) {
+  int depth = 0;
+  std::size_t colon = std::string_view::npos;
+  for (std::size_t i = 0; i < p.size(); ++i) {
+    const char c = p[i];
+    if (c == '(' || c == '<' || c == '[' || c == '{') ++depth;
+    if (c == ')' || c == '>' || c == ']' || c == '}') --depth;
+    if (depth == 0 && c == '=' && (i + 1 >= p.size() || p[i + 1] != '=') &&
+        (i == 0 || (p[i - 1] != '=' && p[i - 1] != '!' && p[i - 1] != '<' && p[i - 1] != '>'))) {
+      p = p.substr(0, i);
+      break;
+    }
+    if (depth == 0 && c == ':' && colon == std::string_view::npos && (i + 1 >= p.size() || p[i + 1] != ':') && (i == 0 || p[i - 1] != ':')) colon = i;
+  }
+  const auto trim = [](std::string_view v) {
+    while (!v.empty() && std::isspace(static_cast<unsigned char>(v.front()))) v.remove_prefix(1);
+    while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back()))) v.remove_suffix(1);
+    return v;
+  };
+  if (colon != std::string_view::npos && colon < p.size()) {
+    p = trim(p.substr(colon + 1));
+  } else {
+    p = trim(p);
+    std::size_t end = p.size();
+    while (end > 0 && name_char(p[end - 1])) --end;
+    const std::string_view head = trim(p.substr(0, end));
+    if (end < p.size() && !head.empty() && !head.ends_with("::")) {
+      std::size_t start = head.size();
+      while (start > 0 && name_char(head[start - 1])) --start;
+      static constexpr std::string_view words[] = {"const", "volatile", "unsigned", "signed", "struct", "class", "enum",
+                                                   "union", "typename", "mut",      "ref",    "in",     "out"};
+      const std::string_view last = head.substr(start);
+      if (!last.empty() || head.back() == '*' || head.back() == '&' || head.back() == '>' || head.back() == ']' || head.back() == ')') {
+        if (std::find(std::begin(words), std::end(words), last) == std::end(words) || last.empty()) p = head;
+      }
+    } else if (!typed && end == 0 && !p.empty() && name_char(p.front())) {
+      return "?";  // a bare name: untyped, as JavaScript or Python write it
+    }
+  }
+  std::string out;
+  for (const char c : p) {
+    if (!std::isspace(static_cast<unsigned char>(c))) out += c;
+  }
+  return out;
+}
+
+// The parameter types of a signature's first parameter list after `name`, or nullopt with none.
+std::optional<std::vector<std::string>> parameter_types(std::string_view signature, std::string_view name, bool typed) {
+  std::size_t at = 0;
+  while (true) {
+    at = signature.find(name, at);
+    if (at == std::string_view::npos) return std::nullopt;
+    const bool starts = at == 0 || !name_char(signature[at - 1]);
+    std::size_t after = at + name.size();
+    while (after < signature.size() && std::isspace(static_cast<unsigned char>(signature[after]))) ++after;
+    if (starts && after < signature.size() && (signature[after] == '(' || signature[after] == '<')) {
+      at = after;
+      break;
+    }
+    at += name.size();
+  }
+  if (signature[at] == '<') {  // a template's or generic's parameters first
+    int depth = 0;
+    for (; at < signature.size(); ++at) {
+      if (signature[at] == '<') ++depth;
+      if (signature[at] == '>' && --depth == 0) break;
+    }
+    at = signature.find('(', at);
+    if (at == std::string_view::npos) return std::nullopt;
+  }
+  std::vector<std::string> types;
+  int depth = 0;
+  std::size_t from = at + 1;
+  for (std::size_t i = at; i < signature.size(); ++i) {
+    const char c = signature[i];
+    if (c == '(' || c == '<' || c == '[' || c == '{') ++depth;
+    if (c == ')' || c == '>' || c == ']' || c == '}') --depth;
+    if ((depth == 1 && c == ',') || (depth == 0 && c == ')')) {
+      std::string type = parameter_type(signature.substr(from, i - from), typed);
+      if (!type.empty() && type != "void") types.push_back(std::move(type));
+      from = i + 1;
+    }
+    if (depth == 0) return types;
+  }
+  return types;  // cut short: what it holds
+}
+
+}  // namespace
+
+std::size_t overloads(const Candidate& candidate) {
+  std::set<std::vector<std::string>> seen;
+  for (const Definition& d : candidate.definitions) {
+    const core::SymbolKind kind = d.symbol.kind;
+    if (kind != core::SymbolKind::function && kind != core::SymbolKind::method) continue;
+    // A lone word is a type where types come before names, and a name elsewhere.
+    const bool typed = d.file->record.language == core::Language::c || d.file->record.language == core::Language::cpp;
+    if (auto types = parameter_types(d.symbol.signature, d.symbol.name, typed)) seen.insert(std::move(*types));
+  }
+  return seen.size();
 }
 
 std::vector<Definition> definitions_of(const store::Snapshot& snapshot, std::string_view name, std::string_view target) {

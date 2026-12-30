@@ -161,6 +161,17 @@ TEST(Brief, AnOverrideIsInTheMethodsOwnLanguage) {
   EXPECT_EQ(out.text.find("web/session.ts"), std::string::npos) << out.text;
 }
 
+// Overloads share one qualified name and the text does not tell their calls apart, so the head
+// says they are merged.
+TEST(Brief, MergedOverloadsAreSaid) {
+  World w;
+  w.files.put(kRoot + "/t/split.h", "namespace t {\nvoid split(int text, bool keep);\nint split(int text);\n}\n");
+  w.files.put(kRoot + "/t/use.cpp", "#include \"t/split.h\"\nvoid u() { t::split(1, true); t::split(2); }\n");
+  const auto out = w.run({.name = "t::split"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.substr(0, out.text.find('\n')), "t::split  function  t/split.h:2, t/split.h:3  (2 overloads, not told apart)") << out.text;
+}
+
 // A type and its constructors are one definition. Every reference is counted, the tests apart,
 // and the types naming it as a base are listed.
 TEST(Brief, BriefsATypeWithItsConstructors) {

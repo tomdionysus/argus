@@ -55,6 +55,11 @@ struct Candidate {
   std::vector<Definition> definitions;  // in path then line order
 };
 
+// How many overloads a candidate's callable definitions are: those whose parameter types, as
+// their signatures write them, differ. A declaration and its definition are one, whatever their
+// parameters are named or defaulted to. Zero for a candidate that is no callable.
+std::size_t overloads(const Candidate& candidate);
+
 // Every candidate for one name. `ending` and `unreached` are the resolver's notes.
 struct Candidates {
   std::vector<Candidate> all;
