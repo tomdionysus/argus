@@ -10,6 +10,7 @@
 // MCP over JSON-RPC 2.0, one message a line: initialize, ping, tools/list and tools/call. The
 // tools themselves are handed in, so the protocol is tested without an index.
 
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -24,6 +25,7 @@ namespace argus::mcp {
 
 // The longest request line read; a longer one is answered with a parse error.
 inline constexpr std::size_t max_message_bytes = 1 << 20;
+inline constexpr std::chrono::milliseconds kIdleTick{1000};
 
 // The protocol versions spoken, newest first.
 inline constexpr std::string_view protocol_versions[] = {"2025-06-18", "2025-03-26", "2024-11-05"};
@@ -53,8 +55,9 @@ class Server {
   std::optional<std::string> handle(std::string_view message);
 
   // Answers each message until the client closes the stream or goes; `after` runs once each
-  // answer has been written.
-  void serve(port::Stream& stream, const std::function<void()>& after);
+  // answer has been written, and `idle` each `kIdleTick` that passes with no input waiting and
+  // every answer written.
+  void serve(port::Stream& stream, const std::function<void()>& after, const std::function<void()>& idle = {});
 
   // What the server kept from initialize, to be carried into a binary that replaces it: the
   // protocol version, the client's information and capabilities, and a digest of the tools it

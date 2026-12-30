@@ -7,6 +7,7 @@
 
 #include "argus/system/system_runtime.h"
 
+#include <sys/select.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -15,6 +16,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <limits>
 #include <sstream>
 
 #if defined(__APPLE__)
@@ -147,6 +149,23 @@ port::Stream::Read StdioStream::read_line(std::size_t max, std::string& line) {
   }
   if (!line.empty() && line.back() == '\r') line.pop_back();
   return Read::line;
+}
+
+// select, not poll: macOS's poll reports nothing on a named pipe whose writer has gone, so its end
+// would never be seen.
+bool StdioStream::input_within(std::chrono::milliseconds wait) {
+  if (_at < _buffer.size() || _end) return true;
+  if (_in < 0 || _in >= FD_SETSIZE) return true;  // cannot be waited on: the read itself waits
+  const auto ms = std::clamp<std::chrono::milliseconds::rep>(wait.count(), 0, 24LL * 3600 * 1000);
+  for (;;) {
+    fd_set ready;
+    FD_ZERO(&ready);
+    FD_SET(_in, &ready);
+    timeval timeout{static_cast<time_t>(ms / 1000), static_cast<suseconds_t>((ms % 1000) * 1000)};
+    const int got = ::select(_in + 1, &ready, nullptr, nullptr, &timeout);
+    if (got < 0 && errno == EINTR) continue;  // a signal: wait again
+    return got != 0;                          // input, the end, or an error read_line will report as the end
+  }
 }
 
 bool StdioStream::write(std::string_view text) {

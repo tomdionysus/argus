@@ -10,6 +10,7 @@
 // The stream port: the MCP client's end of the conversation, newline-delimited messages in and
 // out. The real adapter is stdin and stdout.
 
+#include <chrono>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -31,6 +32,11 @@ class Stream {
   // Writes all of `text` and flushes it; false when the client has gone. Blocks only while the
   // client's pipe is full. Called from one thread.
   virtual bool write(std::string_view text) = 0;
+
+  // Whether there is something to read, a line or the end, within `wait`: at once when input
+  // waits in the stream's buffer or the pipe. A wait on the client, with its deadline, so that the
+  // reading thread can act between messages. Called from the reading thread.
+  virtual bool input_within(std::chrono::milliseconds wait) = 0;
 
   // Whether input already read from the client waits in the stream's own buffer. Bytes still in
   // the pipe are not counted: they outlive the process. Called from the reading thread.

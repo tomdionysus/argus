@@ -110,13 +110,16 @@ std::optional<std::string> Server::handle(std::string_view message) {
   return fail(*id, kMethodNotFound, "no method " + name);
 }
 
-void Server::serve(port::Stream& stream, const std::function<void()>& after) {
+void Server::serve(port::Stream& stream, const std::function<void()>& after, const std::function<void()>& idle) {
   if (_announce) {
     _announce = false;
     if (!stream.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n")) return;
   }
   std::string line;
   for (;;) {
+    if (idle) {
+      while (!stream.waiting() && !stream.input_within(kIdleTick)) idle();
+    }
     const port::Stream::Read read = stream.read_line(max_message_bytes, line);
     if (read == port::Stream::Read::end) return;
     std::optional<std::string> answer;

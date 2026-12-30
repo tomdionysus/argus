@@ -154,6 +154,19 @@ TEST(McpServer, StopsWhenTheClientHasGone) {
   EXPECT_TRUE(stream.output.empty());
 }
 
+// The design: a server moves to a new binary "at the next quiet moment", not on the answer after
+// the next. While no input comes, `idle` runs each tick; never while input waits unread, and
+// never before an answer it owes is written.
+TEST(McpServer, RunsIdleWhileNoInputComes) {
+  test::FakeStream stream("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n");
+  stream.silences = {2, 0, 3};
+  Server server = make_server();
+  std::string seen;
+  server.serve(stream, [&] { seen += "a"; }, [&] { seen += "i" + std::to_string(stream.output.size()); });
+  EXPECT_EQ(seen, "i0i0aai74i74i74") << "two ticks before the first message, none while the second waits, three before the end";
+  EXPECT_EQ(stream.waited_on_buffered, 0u) << "input in the buffer is read, not waited for";
+}
+
 // The design ("A running server upgrades itself"): initialize declares that the tool list may
 // change, so that a server resumed by a later binary can say its tools changed.
 TEST(McpServer, DeclaresThatItsToolsMayChange) {

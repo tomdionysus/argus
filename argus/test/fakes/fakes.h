@@ -12,6 +12,7 @@
 // lines, a watcher the test fires and a stream that reads what the test wrote to it.
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -149,6 +150,7 @@ class FakeStream final : public port::Stream {
   explicit FakeStream(std::string text = {}) : input(std::move(text)) {}
   Read read_line(std::size_t max, std::string& line) override {
     line.clear();
+    ++_reads;
     if (_at >= input.size()) return Read::end;
     const std::size_t end = input.find('\n', _at);
     const std::size_t stop = end == std::string::npos ? input.size() : end;
@@ -166,14 +168,28 @@ class FakeStream final : public port::Stream {
     output += text;
     return true;
   }
-  bool waiting() const override { return _at < input.size(); }
+  // Input not yet come (a silence before it) does not wait.
+  bool waiting() const override { return _at < input.size() && !silent(); }
+  // Before the n'th read, `silences[n]` waits end with nothing come (none past the list's end).
+  bool input_within(std::chrono::milliseconds) override {
+    if (waiting()) ++waited_on_buffered;
+    if (silent()) {
+      --silences[_reads];
+      return false;
+    }
+    return true;
+  }
 
   std::string input;
   std::string output;
   bool gone = false;
+  std::vector<std::size_t> silences;
+  std::size_t waited_on_buffered = 0;  // waits asked for while input was already in the buffer
 
  private:
   std::size_t _at = 0;
+  std::size_t _reads = 0;
+  bool silent() const { return _reads < silences.size() && silences[_reads] > 0; }
 };
 
 }  // namespace argus::test

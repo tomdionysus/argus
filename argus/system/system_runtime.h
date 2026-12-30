@@ -59,6 +59,7 @@ class StdioStream final : public port::Stream {
   Read read_line(std::size_t max, std::string& line) override;
   bool write(std::string_view text) override;
   bool waiting() const override { return _at < _buffer.size(); }
+  bool input_within(std::chrono::milliseconds wait) override;
 
  private:
   int _in;

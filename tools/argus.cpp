@@ -702,12 +702,16 @@ int mcp_command(World& world, const std::vector<std::string_view>& args) {
       return own.report.ok ? std::optional<mcp::Indexed>(mcp::Indexed{own.root, own.snapshot, ""}) : std::nullopt;
     });
   });
-  server.serve(stream, [&] {
-    if (pending && calls) calls->record(*pending);
-    pending.reset();
-    if (last) fold(world, *last->store);
-    upgrade.after_answer(!stream.waiting() && !warmup.running(), mcp::write_json(server.state()));
-  });
+  server.serve(
+      stream,
+      [&] {
+        if (pending && calls) calls->record(*pending);
+        pending.reset();
+        if (last) fold(world, *last->store);
+        upgrade.after_answer(!stream.waiting() && !warmup.running(), mcp::write_json(server.state()));
+      },
+      // Between messages, so that an install is taken up at the next quiet moment, not on a call.
+      [&] { upgrade.after_answer(!warmup.running(), mcp::write_json(server.state())); });
   checks.stop();
   startup.join();  // a session that ends at once still lets its first refresh finish its write
   if (session) session->end();

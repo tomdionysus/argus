@@ -7,8 +7,10 @@
 
 // The real adapters, against the real file system under the build tree and real programs.
 
+#include <fcntl.h>
 #include <gtest/gtest.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -105,6 +107,28 @@ TEST_F(SystemFilesTest, GrepTakesPathAndN) {
 // id, every request answered once and in order, no descriptor carried across, and the store's lock
 // taken cleanly by the new process. The new binary is a script that says it is 9.9.9 and runs the
 // built one, so the resumed server watches the built binary and moves no further.
+// A server's input may be a named pipe. macOS's poll says nothing of one whose writer has gone, so
+// a server waiting on it with poll never saw its end and never exited (found by
+// ARunningServerUpgradesInPlace).
+TEST_F(SystemFilesTest, TheStdioStreamSeesTheEndOfANamedPipe) {
+  const std::string fifo = _root + "/in";
+  ASSERT_EQ(::mkfifo(fifo.c_str(), 0600), 0);
+  const int in = ::open(fifo.c_str(), O_RDONLY | O_NONBLOCK);
+  ASSERT_GE(in, 0);
+  const int writer = ::open(fifo.c_str(), O_WRONLY);
+  ASSERT_GE(writer, 0);
+  ASSERT_EQ(::fcntl(in, F_SETFL, 0), 0);
+  StdioStream stream(in, writer);
+  ASSERT_EQ(::write(writer, "one\n", 4), 4);
+  ::close(writer);
+  EXPECT_TRUE(stream.input_within(std::chrono::milliseconds(1000)));
+  std::string line;
+  ASSERT_EQ(stream.read_line(100, line), port::Stream::Read::line);
+  EXPECT_TRUE(stream.input_within(std::chrono::milliseconds(1000))) << "the end is there to read";
+  EXPECT_EQ(stream.read_line(100, line), port::Stream::Read::end);
+  ::close(in);
+}
+
 TEST_F(SystemFilesTest, ARunningServerUpgradesInPlace) {
   const std::string binary = ARGUS_BINARY;
   fs::create_directories(_root + "/bin");
@@ -136,6 +160,8 @@ TEST_F(SystemFilesTest, ARunningServerUpgradesInPlace) {
                                          "sleep 2\n"
                                          "echo \"before $(fds | tr -d ' ')\" > \"$T/report\"\n"
                                          "cp \"$T/wrapper\" \"$T/bin/.argus.new\" && mv \"$T/bin/.argus.new\" \"$T/bin/argus\"\n"
+                                         "sleep 5\n"
+                                         "echo \"quiet $(ps -o command= -p $pid)\" >> \"$T/report\"\n"
                                          "printf '%s\\n' '"
                                       << call(3)
                                       << "' >&3\n"
@@ -178,6 +204,7 @@ TEST_F(SystemFilesTest, ARunningServerUpgradesInPlace) {
       EXPECT_NE(lines[id - 1].find("\"isError\":false"), std::string::npos) << lines[id - 1];
     }
   }
+  EXPECT_NE(report.find("quiet " + binary + " mcp --resume {"), std::string::npos) << "moved at the first quiet moment, with no call: " << report << err;
   EXPECT_NE(report.find("command " + binary + " mcp --resume {"), std::string::npos) << report << err;
   EXPECT_NE(report.find("status 0"), std::string::npos) << report;
   int before = -1, after = -1;
@@ -249,6 +276,30 @@ TEST(SystemProcess, KeepsTheErrorOutputApart) {
   EXPECT_EQ(loud.status, 0) << "a child that writes much to stderr is drained, not blocked";
   EXPECT_EQ(loud.out, "done");
   EXPECT_EQ(loud.err.size(), port::kMaxErrorOutput);
+}
+
+// The wait for input has a deadline, so the serving thread can act between messages; input in the
+// pipe, in the stream's buffer, or the end of the stream each end it at once.
+TEST(SystemRuntime, TheStdioStreamWaitsForInputUntilADeadline) {
+  int in[2];
+  int out[2];
+  ASSERT_EQ(::pipe(in), 0);
+  ASSERT_EQ(::pipe(out), 0);
+  StdioStream stream(in[0], out[1]);
+  EXPECT_FALSE(stream.input_within(std::chrono::milliseconds(20)));
+  ASSERT_EQ(::write(in[1], "one\ntwo\n", 8), 8);
+  EXPECT_TRUE(stream.input_within(std::chrono::milliseconds(0)));
+  std::string line;
+  ASSERT_EQ(stream.read_line(100, line), port::Stream::Read::line);
+  EXPECT_TRUE(stream.input_within(std::chrono::milliseconds(0))) << "the second line is in the buffer";
+  ASSERT_EQ(stream.read_line(100, line), port::Stream::Read::line);
+  EXPECT_FALSE(stream.input_within(std::chrono::milliseconds(0)));
+  ::close(in[1]);
+  EXPECT_TRUE(stream.input_within(std::chrono::milliseconds(1000))) << "the end is there to read";
+  EXPECT_EQ(stream.read_line(100, line), port::Stream::Read::end);
+  ::close(in[0]);
+  ::close(out[0]);
+  ::close(out[1]);
 }
 
 // The design: the server moves to a new binary only when no input waits in its own buffer.
