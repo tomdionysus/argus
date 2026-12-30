@@ -54,8 +54,16 @@ breaks "no answer wrong without a mark":
    owed small item (Dannan 3).
 5. grep accepts `--path` as find and refs do (Dannan and Forest Quest,
    0.1.6); refs takes no positional path ("name one thing"): say to use
-   `--path`.
-Done and committed (cb84951, 397 tests): 1, 68 and 13
+   `--path`. With it: grep `-n` accepted as a no-op, lines are always
+   numbered (Ilmarinen, 0.1.6); `--help` puts `status` beside `index`
+   (AthenaSIP).
+The LDC ACCEPTED item 3 (the build lock, the lower-priority index child,
+reds a to c) and asked: ship 0.1.7 with it; report the server count and
+pids before and after, and each session's server version afterwards.
+Done and committed: 4, 71 (7acc3c9, 398 tests,
+`Refs.NothingResolvesToAPathNotInTheIndex`: a target the index does not
+hold matches only an include written as exactly it, "as written; it is
+not in the index"). Done and committed (cb84951, 397 tests): 1, 68 and 13
 (`Refs.ACallOfAParameterOrALocalIsLocal`: JS and TS declare parameters and
 locals, a local callee reads "local"); 2, 69
 (`Grep.LabelsADocCommentWithWhatItDocuments`). Then replies to Tenkai,
@@ -101,6 +109,13 @@ Next, in order:
    is a local struct whose member is `std::unique_ptr<Agreement>`
    (agree_stop_test.cpp 54, 68, 71, 74, 86) is name-only, so brief says
    Agreement::stop has no tests; a member chain through a smart pointer.
+   And tomcully.com (0.1.6): calls through `auto self = shared_from_this()`
+   (and init-captures of it), `self->_repository->apply(...)`, 17 in
+   library.cpp, all name-only, so `brief Repository::apply` shows no
+   callers; also `Accounts::_sign_in_checked`, `Store::unlock`. The type of
+   `self`, then member access through it.
+   And Macha (0.1.6): `services_->live_api().handle(request)` (a returned
+   reference, chained) name-only.
    And 65 (Nightcap): a local with an explicit type and direct
    initialisation, `Reader in(bytes);` (player_bytes.cpp:180), leaves
    `in.number()` and the rest name-only between Writer and Reader. Check
@@ -126,6 +141,10 @@ Next, in order:
    and its own; the others' uses are left out and counted. TS has no
    Scope::name, so path is the only chooser; refs needs a way to choose
    its target too (today its path narrows only the uses).
+   And Macha (0.1.6): name-only candidates with the wrong argument count
+   (`empty.handle()` against a one-argument `LiveApi::handle`) dropped or
+   ranked last; and brief's "callers" leaves tests out while refs counts
+   them: brief should say "no calls outside tests".
    And 60 (Ilmarinen): with name-only matches the headline must not open
    "no references" (read as none when deciding a deletion): "0 resolved,
    1 possible". The TS receiver `const api = useApi<IlmarinenApi>()`
@@ -142,6 +161,11 @@ Next, in order:
    - 38 and 51: test macros as kind test; `Suite.Name` resolves to
      TEST, TEST_F and TEST_P.
    - 39: close matches labelled as guesses; `refs --kind`.
+   - Ilmarinen (0.1.6): find --about cannot say "no strong match"; a weak
+     mark on a top hit that matches few query words (with (d)).
+   - tomcully.com (0.1.6): `find kScript` close matches (39); assets/prism
+     minified (34); brief callee noise (`base`, `open` to an enumerator, (c)).
+   - AthenaSIP (0.1.6): 57, 58, 62 unchanged as expected; Lua outline.
    - 44: implementations "by name" for bases that resolve by scope.
    - 48: hits labelled with it()/describe() titles.
    - 52: `show <file>` from the first line (Forest Quest again on 0.1.6:
@@ -175,8 +199,7 @@ Next, in order:
    run (item 5 of Work).
 
 Owed small items: `show path` of a missing file refuses with exit 2;
-refs includes of a missing path matches the system `<time.h>` by basename
-(Dannan 3); Tenkai's "local" label for parameters and locals (13); the
+the
 refresh line says "tracked and untracked, not ignored"; `readOnlyHint`;
 `statusline` with no JSON says what it reads; `.yaml.example` by its
 inner suffix; brief of a path points to map.
