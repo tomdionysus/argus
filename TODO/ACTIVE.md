@@ -15,30 +15,46 @@ State (2026-12-30, 21:30Z):
   RSS 7-98 MB, statusline 0.02 s, warm find 0.10 s.
 
 In progress: 0.1.6, a patch tag (design: "The call log", "The status
-line's guard", the `\|` note under "Regular expressions"). Done and
-committed, 374 tests: `Files::append`; `mcp/call_log` (format, record,
-prune, cap, `count_calls`); the marks (`marks_of` in `mcp/tools`, shared
-by MCP and the command line); every MCP and CLI call logged from the root
-(checked on the real binary with HOME under build/scratch); the status
-line as the component `mcp::run_status_line` (session id, counts from the
-log, lock `calls/statusline-<session>.lock` with "busy"), and in the root
-a detached watchdog that prints "argus: status line timed out" after 1 s
-and exits 0 (seen by hand).
+line's guard", the `\|` note under "Regular expressions", and the
+upgrade of running servers, still to be written into the design).
+Done and committed, 376 tests: `Files::append`; `mcp/call_log`; the
+marks; every MCP and CLI call logged; the status line as
+`mcp::run_status_line` with its lock and the root's 1 s watchdog, proved
+on the built binary (`SystemFilesTest.TheStatusLineEndsAtItsDeadline`);
+grep's `\|` fallback (`Grep.ReadsABasicAlternationWhenTheLiteralFindsNothing`).
 Left, in order:
-1. The system test of the guard: add `ARGUS_BINARY=$<TARGET_FILE:argus>`
-   and `add_dependencies(argus_tests argus)` in `argus/test/CMakeLists.txt`;
-   in `system_test.cpp`, with the SystemFilesTest temporary root as HOME,
-   run `sh -c 'mkfifo "$1/in"; sleep 4 > "$1/in" 2>/dev/null & HOME="$1"
-   exec <argus> statusline < "$1/in"' sh <root>` through SystemProcess
-   with a 2.5 s deadline; require not timed out and "timed out" in out.
-2. grep's `\|` fallback in `query::grep` (sets `GrepOutcome::fallback`),
-   marked in the answer, with a test in `grep_test.cpp`; then 62 `-l` if
-   small.
-3. README: the status line paragraph, the call log, grep's `\|`. The
-   design's status line note: a session with calls in the log counts as
-   served (a CLI-only worktree session shows its calls, not "not
-   serving").
-4. Version 0.1.6 (CMakeLists, core_test, README status, COMPLETED.md),
+1. Upgrade of running servers (Tom, through the LDC: "new versions should
+   be installed automatically for the other agents to use"). Design sent
+   to the LDC and ACCEPTED as 0.1.6, a patch, with six conditions:
+   - when: only after an answer is written and the server's own read
+     buffer is empty (the kernel pipe survives exec), and after the
+     startup refresh has finished;
+   - what: the executable's inode, mtime or size differs from the start;
+   - self-check: `<binary> --version` under a 2 s deadline, exit 0,
+     `argus x.y.z` with a version that differs (a rollback propagates);
+     on failure keep serving, log once, never retry that identity;
+   - exec on the same stdio and pid: `argus mcp --resume <state>`;
+   - install becomes copy-then-rename.
+   The LDC's conditions, each with a red where it can fail:
+   (1) stdout flushed and the answer wholly written before exec;
+   (2) every fd but 0, 1 and 2 is CLOEXEC (store, call log, sockets,
+       locks): after a resume the process holds no fd it did not open
+       (count /dev/fd); locks the old one held are freed by the exec;
+   (3) the --version child is killed and reaped at its deadline: a
+       binary that sleeps past 2 s leaves no child and no zombie;
+   (4) --resume carries all initialize state kept (protocolVersion,
+       clientInfo, capabilities); the new process answers as if it had
+       seen that initialize;
+   (5) a new structure version's rebuild does not block the first answer
+       after resume (the standing deadline rule);
+   (6) declare `tools.listChanged` now, and a resumed server sends
+       `notifications/tools/list_changed` when its tool list differs
+       from the one advertised; red now.
+   The report adds the server count and pids before and after an
+   install: the same pids, no new processes.
+2. README: the status line paragraph, the call log, grep's `\|`, the
+   upgrade.
+3. Version 0.1.6 (CMakeLists, core_test, README status, COMPLETED.md),
    the cycle, the LDC report with per-tool figures from the log and the
    process figures.
 Then the benchmark (I1): about 20 real lookups against grep plus Read,
@@ -49,13 +65,9 @@ indexed" when an earlier query has already rebuilt the store, and should
 say so (Dannan). A callee whose own type is unindexed reads "through a
 base:" although the definition listed is an override; it should read
 "overrides in the index; the callee's type is outside it" (Dagda).
-61 (Ilmarinen): `grep "each failure\|doubl"` answers "No matches", silently
-(GNU grep's `\|`, typed by every session). Tom's ruling (Decisions): the
-pattern is tried as written; if nothing matches and it holds `\|`, it is
-tried again with `\|` as alternation, and the answer says so.
-62 (AthenaSIP): `grep -l` (files only, each with its count of matching
-lines) for "which files mention X" in a few tokens; today `-l` is refused.
-Small, with 61 if it fits.
+62 (AthenaSIP, again in its 0.1.5 usage note): `grep -l` (files only,
+each with its count of matching lines) for "which files mention X" in a
+few tokens; today `-l` is refused. Small.
 66 (Nightcap): `static_cast` (and the other casts, `sizeof`, `alignof`,
 `decltype`, `typeid`) is listed among brief's callees as "not defined in
 the index". They are not calls: leave them out. Small, may ride along.
@@ -130,6 +142,10 @@ Next, in order:
      no caller) and 5 (brief's hint for many definitions names `path`).
    - Ilmarinen: field reads as method uses; show of a markdown section
      by title; `history`.
+   - Tir ML (usage note): `map` of a markdown file by heading, with line
+     spans, so a doc's sections need no grep; installed headers outside
+     the root (`/usr/include/dannan/json/json.h` on a build node) go with
+     the configured extra trees after the root argument.
 6. The improvement plan below (I2 to I8), then the Linux `fuzz_project`
    run (item 5 of Work).
 
@@ -371,6 +387,16 @@ Questions for Tom, each with a recommendation:
     the command line alike, so the two never disagree in the figures.
   - The status line's work lives in `mcp::run_status_line` (testable on
     the fakes); only the watchdog thread and stdin are in the root.
+
+- **Running servers upgrade themselves (2026-12-30, Tom's order through
+  the LDC; design mine, ACCEPTED by the LDC with six conditions, listed
+  under 0.1.6 in Resume here):** between requests, `argus mcp` notices its
+  executable changed, self-checks the new one with `--version` under a
+  deadline, and re-execs on the same stdio and pid with the initialize
+  state carried in `--resume`. Reasons: every session gets a new tag
+  without a restart; same pid keeps one server per session with no
+  orphans; "differs" rather than "newer" lets a rollback propagate; a
+  patch, as it adds no tool and no argument.
 
 - **grep's `\|` falls back on an empty answer (2026-12-30, Tom, "Fallback
   on empty"):** a pattern is matched as written, `\|` a literal bar; when
