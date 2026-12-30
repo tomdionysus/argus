@@ -428,6 +428,34 @@ TEST(Refs, AnAnonymousNamespaceFunctionIsItsOwnFiles) {
   EXPECT_EQ(out.text.find("converse"), std::string::npos) << out.text;
 }
 
+// A CMake target is used where a target command names it (Nightcap 64: "no references" to
+// nightcap_warnings against 8 uses), each use on its own line, the keywords not names.
+TEST(Refs, ACMakeTargetIsUsedWhereTargetCommandsNameIt) {
+  World w;
+  w.files.put(kRoot + "/CMakeLists.txt",
+              "add_library(warnings INTERFACE)\n"
+              "target_compile_options(warnings INTERFACE -Wall)\n"
+              "add_executable(node main.cpp)\n"
+              "target_link_libraries(node\n"
+              "  PRIVATE\n"
+              "    warnings\n"
+              "    Threads::Threads)\n"
+              "add_dependencies(node warnings)\n"
+              "message(STATUS \"warnings\")\n");
+  w.files.put(kRoot + "/tools/CMakeLists.txt", "add_executable(tool t.cpp)\ntarget_link_libraries(tool PRIVATE warnings)\n");
+  const auto out = w.run({.target = "warnings"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "4 references to warnings  (CMakeLists.txt:1)\n"
+            "CMakeLists.txt\n"
+            "  2  target_compile_options(warnings INTERFACE -Wall)\n"
+            "  6  warnings\n"
+            "  8  add_dependencies(node warnings)\n"
+            "tools/CMakeLists.txt\n"
+            "  2  target_link_libraries(tool PRIVATE warnings)\n")
+      << out.text;
+}
+
 // The text does not choose between overloads, so a resolved answer on a name with several says it
 // merged them (Tir ML's split_words); a declaration and its definition are one, whatever their
 // parameters are named or defaulted to.

@@ -243,8 +243,9 @@ class CMake {
       if (_i >= _s.size() || _s[_i] != '(') continue;
       ++_i;
       std::vector<std::string> args;
-      if (!arguments(args)) break;  // unclosed: nothing after it can be trusted
-      invoked(command, args, {first, _line});
+      std::vector<std::uint32_t> lines;
+      if (!arguments(args, lines)) break;  // unclosed: nothing after it can be trusted
+      invoked(command, args, lines, {first, _line});
     }
     for (const std::int32_t index : _open)
       _out.symbols[static_cast<std::size_t>(index)].span.last_line = std::max(_lines, _out.symbols[static_cast<std::size_t>(index)].span.first_line);
@@ -300,11 +301,14 @@ class CMake {
   }
 
   // The arguments after '(' through the matching ')', each as written; false when unclosed.
-  bool arguments(std::vector<std::string>& args) {
+  bool arguments(std::vector<std::string>& args, std::vector<std::uint32_t>& lines) {
     std::size_t depth = 1;
     std::string current;
     const auto end_argument = [&] {
-      if (!current.empty() && args.size() < max_args) args.push_back(std::move(current));
+      if (!current.empty() && args.size() < max_args) {
+        args.push_back(std::move(current));
+        lines.push_back(_line);
+      }
       current.clear();
     };
     while (_i < _s.size()) {
@@ -362,7 +366,28 @@ class CMake {
 
   std::int32_t parent() const { return _open.empty() ? -1 : _open.back(); }
 
-  void invoked(const std::string& command, const std::vector<std::string>& args, Span span) {
+  // The names a target command gives as targets: each a use of the target it names, on its own
+  // line. Keywords (PUBLIC, PROPERTIES) and values with a variable, a generator expression or a
+  // flag in them are not names.
+  void used(const std::string& command, const std::vector<std::string>& args, const std::vector<std::uint32_t>& lines) {
+    const bool targets = command.starts_with("target_") || command == "add_dependencies" || command == "set_target_properties";
+    if (!targets) return;
+    for (std::size_t k = 0; k < args.size(); ++k) {
+      const std::string& a = args[k];
+      if (command == "set_target_properties" && a == "PROPERTIES") break;
+      if (a.empty() || !identifier_start(a[0])) continue;
+      if (std::any_of(a.begin(), a.end(), [](char c) { return !identifier_char(c) && c != ':' && c != '-' && c != '.'; })) continue;
+      if (std::all_of(a.begin(), a.end(), [](char c) { return (c >= 'A' && c <= 'Z') || c == '_'; })) continue;
+      core::Occurrence o;
+      o.name = a;
+      o.line = lines[k];
+      o.enclosing = parent();
+      _out.occurrences.push_back(std::move(o));
+    }
+  }
+
+  void invoked(const std::string& command, const std::vector<std::string>& args, const std::vector<std::uint32_t>& lines, Span span) {
+    if (_ignored == 0) used(command, args, lines);
     if (command == "function" || command == "macro") {
       if (_ignored > 0 || _open.size() >= max_nesting || !known_name(args)) {
         ++_ignored;

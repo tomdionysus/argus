@@ -1077,7 +1077,7 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
       {Language::python, "import os, a.b as c\nfrom . import d\nclass K(Base, m.Mixin):\n    \"\"\"Doc.\"\"\"\n    def f(self):\n        return g()\n"},
       {Language::shell, "#!/bin/sh\n. \"$HERE/lib.sh\"\nsource ./more.sh\nf() { g \"$1\"; }\nX=1\n"},
       {Language::markdown, "# A\ntext\n## B\n```\n# not\n```\nC\n=\n"},
-      {Language::cmake, "function(f a)\nendfunction()\nadd_library(l x.cpp)\noption(O \"o\" ON)\n"},
+      {Language::cmake, "function(f a)\nendfunction()\nadd_library(l x.cpp)\ntarget_link_libraries(l\n  PRIVATE m)\noption(O \"o\" ON)\n"},
   };
   std::string all;
   for (const auto& [language, source] : samples) {
@@ -1092,7 +1092,7 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
     for (const core::Symbol& symbol : s.symbols)
       all += symbol.signature + " " + std::to_string(static_cast<int>(symbol.kind)) + " " + std::to_string(symbol.parent) + "\n";
   }
-  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{4}, std::uint64_t{16699942957745413264u})) << all;
+  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{5}, std::uint64_t{2427602185308641114u})) << all;
 }
 
 }  // namespace

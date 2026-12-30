@@ -289,7 +289,9 @@ uses are grouped under the definition each resolves to (`to
 dannan::Founding::stop  (dannan/founding.h:40):`). A receiver takes its type
 only from definitions in its own language, and a shell function's scope is
 its file: a call is to its own file's function, else to a sourced file's.
-With one definition of the name, the uses the rules rule out are counted as
+So is that of a JavaScript or TypeScript module's top-level declaration it
+does not export: no other file can name it, and a file holding its own
+declares the name for itself. With one definition of the name, the uses the rules rule out are counted as
 "something else named" it, not as another definition's. A scoped name whose
 scope the index holds as a type without that member is a miss, answered with
 the type's members; a name the index does not define at all is matched by
@@ -390,8 +392,10 @@ The log exists for measuring Argus; the status line counts from it.
 
 Definitions and references: C, C++, JavaScript with JSX, TypeScript with TSX,
 Rust, Python, and shell (sh, bash, zsh, all read with the Bash grammar).
-Outlines: Markdown and CMake. Full-text search covers every other text file;
-binary files are left out.
+Outlines: Markdown and CMake. A CMake target is also referenced where a
+target command (`target_*`, `add_dependencies`, `set_target_properties`)
+names it; a build with one target of the name resolves those uses to it.
+Full-text search covers every other text file; binary files are left out.
 
 Names are qualified as each language writes them: `Session.send` in
 JavaScript, TypeScript and Python, `net::Session::open` in C, C++ and Rust.

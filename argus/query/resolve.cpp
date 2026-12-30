@@ -702,6 +702,14 @@ Sure Resolver::judge(const Use& use, Candidates& set, std::size_t which) {
   const Candidate& c = set.all[which];
   const core::Language language = use.file->record.language;
   if (c.own != nullptr && c.own != use.file) return Sure::ruled_out;
+  // A CMake target's name is the whole build's: a CMake file's use of it is its, unless the build
+  // has more than one target of the name.
+  if (language == core::Language::cmake && c.definitions.front().symbol.kind == SymbolKind::target) {
+    const auto targets = std::count_if(set.all.begin(), set.all.end(), [](const Candidate& o) {
+      return o.definitions.front().file->record.language == core::Language::cmake && o.definitions.front().symbol.kind == SymbolKind::target;
+    });
+    return targets == 1 ? Sure::resolved : Sure::by_name;
+  }
   // A file holding its own declaration of the name means that one by it.
   if (c.own == nullptr && std::any_of(set.all.begin(), set.all.end(), [&](const Candidate& o) { return o.own == use.file; })) return Sure::ruled_out;
   switch (use.form) {
