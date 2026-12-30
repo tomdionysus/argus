@@ -328,6 +328,37 @@ has used for 30 days, and any a writer left before its first manifest; an
 index another process is writing is left. Given roots, it removes their
 indexes and no others.
 
+## What the answers mean
+
+Argus is a fast map of the code and a labelled text search over the
+working tree, with references worked out from the source text alone. It is
+not a compiler: it runs no build and no preprocessor, and knows a type only
+where the text writes it. Agreed with the sessions that use it, 2026-12-30.
+
+- `map`, `show`, `find` by name and `grep` are exact for the indexed
+  working tree and never stale. Trust them as you would a read or a grep.
+- A resolved reference ("N calls") was decided from the text: the
+  receiver's written type, the qualifier, the scope, the includes and
+  imports. Trust it. Where a name has more than one overload and the
+  arity or qualifier does not tell them apart, the headline says the
+  overloads are merged. A wrong resolved answer is a bug of the first rank.
+- "matched by name only" means possible, not found: a labelled grep.
+  When the answer must be complete (a deletion, a signature change),
+  confirm it with grep.
+- "local", "not defined in the index", "outside the index" and "through a
+  base" mean what they say. Close matches on a miss are guesses.
+- `find --about` gives ranked guesses.
+
+What it will not do: expand macros in general (test macros of the
+`TEST(suite, name)` form are read as tests), choose an overload by type,
+infer templates and generics past an explicit argument, or read git
+history (`history` is planned). Other roots come with the root argument.
+
+What it owes: never wrong without a mark; headlines that cannot be
+misread; fixes in order: wrong answers with no mark and regressions
+first, then gaps the text can decide, then noise; a tagged release for
+each group, which running servers pick up with no restart.
+
 ## Where it keeps things
 
 The index of a root (the nearest git root, or the directory itself) lives in

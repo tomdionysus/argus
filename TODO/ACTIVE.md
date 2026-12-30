@@ -7,51 +7,43 @@ development towards an installable release (2026-12-29) and confirmed the
 iteration cycle (Decisions); questions go to him interactively.
 
 State (2026-12-30, late):
-- 0.1.6 is cut, pushed and installed (commit d5e552a, 395 tests, record
-  in COMPLETED.md), reported to the LDC. Running servers now upgrade
-  themselves between answers. The ten sessions were 0.1.5 at the install
-  (same 10 pids after it, no new processes), so each needs one last
-  restart or /mcp reconnect; later tags reach them with no restart.
-- The call log starts with 0.1.6 servers: per-tool figures go to the LDC
-  with the benchmark.
+- 0.1.7 is tagged (23e29c1, 403 tests, record in COMPLETED.md), pushed
+  and installed; settings.json unchanged. The 10 servers (pids 70157 70802
+  71150 71665 71854 72239 74451 74557 74839 78126) had not moved at the
+  install; each moves after its next answer (the first real self-upgrade:
+  expect the same pids, `--resume` on the command line).
+- Owed to the LDC: the 0.1.7 report (server count, pids before and after,
+  each server's version, the burst figures, per-tool figures from the
+  call log).
+- Replies owed: Tenkai (68, 69 fixed), Dannan (71, --path, "0 indexed"),
+  Forest Quest (--path, bug 1; 2 to 15 filed), Ilmarinen (-n; the rest
+  filed), Dagda (--path), Tir ML (bug 1; bug 2 now rank (a)), Macha,
+  Nightcap, AthenaSIP, tomcully.com (filed).
+- The agents' agreement is settled (Decisions; README "What the answers
+  mean"). Sessions send their benchmark lookups straight here; they are in
+  `bench/lookups.md`. Whether the benchmark runs ahead of (b) is asked of
+  Tom.
 
-0.1.7 is tagged (23e29c1), pushed and installed; settings.json unchanged.
-The 10 servers (pids 70157 70802 71150 71665 71854 72239 74451 74557 74839
-78126) had not moved at install; the LDC report with the pids after and
-each server's version is owed once they have answered.
-The agents' agreement (Tom: "worth coming to an agreement with the agents"
-on what Argus can realistically do): proposed to the LDC to circulate. It
-says what each mark means (resolved: trust; by name: possible, confirm with
-grep when completeness matters), what Argus will not do, what it owes
-(never wrong without a mark, the "0 resolved, 1 possible" headline, fixes
-ranked wrong > decidable gaps > noise), and asks each session for two real
-lookups for the benchmark. Waits on the answers; then into the README and
-the Decisions. Benchmark ahead of (b) was asked of Tom, unanswered.
+Next: the five rank (a) cases (the LDC's rulings, ahead of the headline
+work), then the next patch:
+- Tir ML: a "resolved" answer on a name with more than one overload says
+  the overloads are merged ("8 calls to split_words (2 overloads, not told
+  apart)"), or splits the count where the arity or qualifier decides it.
+  `refs callers split_words` printed 8 resolved, 6 of them splitter's.
+- Dannan: includes of a path not in the index (dannan/sched/time.h) against
+  `<time.h>`: fixed in 0.1.7 (71); confirm with Dannan's retest.
+- Tenkai: ServerFinder.open's `resolve` by name to tools/shadows.ts: fixed
+  in 0.1.7 (68, "local"); confirm with Tenkai's retest.
+- Nightcap 63: brief of a TS name with several same-named interfaces
+  headlines them as one and lists local uses unmarked: say how many
+  definitions are merged, and mark or leave out the file-local ones' uses.
+- Nightcap 64: refs on a CMake target says "no references" against 8 uses:
+  index target uses in `target_*` commands, or say CMake uses are not
+  indexed.
+Moved to (b) by the LDC: TEST-form test macros (Macha, with 51),
+Ilmarinen's `useApi<T>()`, tomcully.com's `shared_from_this()` self, and
+Forest Quest's `_p.keepers[place]->tend` (span of pointers, forest.h:147).
 
-0.1.7, as cut. 403 tests:
-- 68 and 13 (cb84951): a callee bound by a parameter or local reads "local".
-- 69 (cb84951): a doc comment's grep hit is labelled with what it documents.
-- 71 (7acc3c9): a path the index does not hold resolves no include; an include
-  written as exactly it is listed "as written; it is not in the index".
-- grep takes `--path` and `-n` (a no-op); refs with a second word says to
-  narrow with `--path`; `--help` reads "status  index, by its older name".
-- The LDC's burst (accepted): a refresh with more than 64 files to read takes
-  the store's `build` lock (`Store::lock_build`, waits up to 60 s, then
-  parses alongside), re-stats under it and drops what another published;
-  the report counts `built_elsewhere`, shown "0 indexed (809 by another
-  process meanwhile)". The upgrade's warm-up is `index --background`
-  (setpriority 10). Measured on Dannan, scratch HOME: one cold 1.98 s, ten
-  cold together 2.2 s (24.1 s before).
-- Tir ML bug 1: an anonymous-namespace function is a candidate of its own
-  file only (WorldJob::report's hex, counts_json, view now world.cpp's).
-- Forest Quest bug 1: brief's overrides keep to the method's language family.
-Next for 0.1.7: the version (CMakeLists, core_test, COMPLETED.md), the cycle,
-install, then the LDC report: server count and pids before and after (the
-first real self-upgrade: expect the same pids, `--resume` on the command
-line) and each session's server version afterwards. Replies owed: Tenkai (68,
-69), Dannan (71, --path, "0 indexed"), Forest Quest (--path, bug 1; 2 to 15
-filed), Ilmarinen (-n; the rest filed), Dagda (--path), Tir ML (bug 1; bug 2
-and the rest filed), Macha, Nightcap, AthenaSIP, tomcully.com (filed).
 New reports filed, not in 0.1.7: Forest Quest 2 (find's "1 file" count
 against 5 listed), 3 (LLMS.yaml `path` as a list), 4 (name-only across
 languages and arity, with (c)), 5-9 and 10-15 (C++ and TS resolution, (b));
@@ -411,6 +403,20 @@ Questions for Tom, each with a recommendation:
 - Argus reads. It writes nothing into a repository it indexes.
 
 ## Decisions
+
+- 2026-12-30, the agents' agreement (Tom: "worth coming to an agreement
+  with the agents" on what Argus can realistically do). Proposed through
+  the LDC, agreed by all ten sessions with the LDC's rulings, recorded in
+  the README's "What the answers mean". Map, show, find by name and grep
+  are exact; resolved references are trusted, and a wrong one is rank (a);
+  name-only is possible, confirmed with grep when completeness matters;
+  Argus never answers wrong without a mark. The LDC's rulings: overloads
+  under "resolved" must be said merged or split (a); test macros of TEST
+  form, `useApi<T>()` explicit type arguments and `shared_from_this()`
+  where the class writes `enable_shared_from_this<T>` are decidable from
+  the text, so (b), not "will not do"; general macro expansion stays out.
+  Reason: a session that trusts the marks knows when to grep; one that
+  cannot must check everything, and then Argus saves nothing.
 
 - 2026-12-30, Tom, direct: "Do not use argus itself to develop argus." In this
   repository code is read with plain tools (Read, grep, git); the built binary
