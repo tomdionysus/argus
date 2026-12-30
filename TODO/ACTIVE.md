@@ -33,6 +33,33 @@ breaks "no answer wrong without a mark":
    brief already attach it.
    `socket.close()` on a local `let socket: FinderSocket` (139) giving 24
    unrelated closes is (b), typed TS locals.
+3. The LDC (on 0.1.6): ten servers upgrading at once after a structure
+   change each parse the whole tree, because the parse runs outside the
+   store lock by design. Measured on Dannan (723 files): one cold `index`
+   4.45 s, ten on one root together 24.1 s; warm, ten together 0.33 s. The
+   LDC's other point (the serving thread blocks during the check) does not
+   hold: the check runs on `checks`, as the tests show; answered with the
+   figures. Fix: a per-root build lock beside the store, held for the
+   parse of a cold or large build, whose loser waits, then re-stats and
+   finds the work done; and the upgrade's `index` child at lower
+   priority. Reds: two refreshes of a cold store parse each file once; N
+   servers on one root upgrading give one build; an end-to-end request
+   during the upgrade's index is answered within its deadline.
+4. 71 (Dannan, 0.1.6, a false claim): MCP `refs includes
+   dannan/does_not_exist/time.h` (and `dannan/sched/time.h`, also missing)
+   answers "3 files include or import ..., resolved by path", listing three
+   `#include <time.h>` (cpu_pacing.cpp:10, worker_pool.cpp:10,
+   thread_cpu.cpp:10). A path the index does not hold is "no such file in
+   the index"; a basename match is never "resolved by path". Supersedes the
+   owed small item (Dannan 3).
+5. grep accepts `--path` as find and refs do (Dannan and Forest Quest,
+   0.1.6); refs takes no positional path ("name one thing"): say to use
+   `--path`.
+Done and committed (cb84951, 397 tests): 1, 68 and 13
+(`Refs.ACallOfAParameterOrALocalIsLocal`: JS and TS declare parameters and
+locals, a local callee reads "local"); 2, 69
+(`Grep.LabelsADocCommentWithWhatItDocuments`). Then replies to Tenkai,
+Dannan and Forest Quest, and the version, cycle and LDC report.
 Then the benchmark (I1): about 20 real lookups against grep plus Read,
 giving time, bytes and tokens, and whether each was right. It goes with
 every tag, together with the process watch.
@@ -66,6 +93,14 @@ Next, in order:
    node.cpp 1653 and 1663), member chains, typed TS fields, parameters and
    `new` locals, inferred returns, field writes, and sibling members to
    out-of-line definitions. Cases 35, 38 (chain), 41, 46, 47.
+   And 70 (Forest Quest, 0.1.6): `refs callers Groundkeeper::tend` has
+   digests.h:4421 `for (const auto& keeper : keepers) keeper->tend(spots);`
+   only by name: a range-for variable over a vector of unique_ptr, through
+   `->`.
+   And 72 (Dannan, 0.1.6): `owner.agreement->stop()` where `Owner owner;`
+   is a local struct whose member is `std::unique_ptr<Agreement>`
+   (agree_stop_test.cpp 54, 68, 71, 74, 86) is name-only, so brief says
+   Agreement::stop has no tests; a member chain through a smart pointer.
    And 65 (Nightcap): a local with an explicit type and direct
    initialisation, `Reader in(bytes);` (player_bytes.cpp:180), leaves
    `in.number()` and the rest name-only between Writer and Reader. Check
@@ -109,7 +144,15 @@ Next, in order:
    - 39: close matches labelled as guesses; `refs --kind`.
    - 44: implementations "by name" for bases that resolve by scope.
    - 48: hits labelled with it()/describe() titles.
-   - 52: `show <file>` from the first line.
+   - 52: `show <file>` from the first line (Forest Quest again on 0.1.6:
+     `show forestquest/game/groundkeeper.h`).
+   - Forest Quest and Dannan, 0.1.6: `grep "'held'" build` says "no
+     matches", and MCP `find stop` with a path under git-ignored
+     build/wt-row1 says "no definition named stop", neither saying the
+     path is ignored and outside the index (with 54; the root argument
+     closes the worktree half).
+   - Dannan: `index` after an upgrade says "0 indexed", so whether the
+     store was rebuilt is not told (the small item above).
    - 64 (Nightcap): refs on a CMake target (`nightcap_warnings`,
      `nightcap_node`) answers "no references" against 8 and 3 uses in
      `target_link_libraries` and `target_compile_options`. Index target
@@ -141,8 +184,10 @@ inner suffix; brief of a path points to map.
 Who waits on what:
 - The LDC has the 0.1.6 report; it waits on the benchmark, then the
   root-argument design.
-- Tenkai retests 68 and 69 with 0.1.7 (reconnects onto 0.1.6 at the
-  Maintainer's /mcp).
+- Tenkai retests 68 and 69 with 0.1.7; Dannan retests 71 and grep
+  `--path`.
+- The LDC has the figures on the upgrade's burst and the per-root build
+  lock proposal (item 3); no answer yet.
 - Every reporter waits on its retest of the groups above. Dannan retests
   (b), Dagda retests (c), Forest Quest 59 and Ilmarinen 60. Nightcap
   retests 63 to 66 and the map count. Ilmarinen (0.1.5 retest, answered):
