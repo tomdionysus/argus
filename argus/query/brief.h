@@ -34,6 +34,7 @@ struct BriefOutcome {
   std::string error;
   std::string text;
   std::size_t definitions = 0;  // the definitions the name gave, by qualified name: briefed when it is one
+  bool name_only = false;       // some uses were matched by name only
 };
 
 // Reads the comment of the definition through `files`, under `root`; it waits only on that read.

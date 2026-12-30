@@ -38,6 +38,7 @@ struct FindOutcome {
   std::string text;
   std::size_t definitions = 0;  // found, shown or not
   std::size_t files = 0;        // found, shown or not
+  bool fallback = false;        // a name missed, answered with those beginning with it or close to it
 };
 
 FindOutcome find(const store::Snapshot& snapshot, const FindRequest& request);

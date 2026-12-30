@@ -48,6 +48,7 @@ struct RefsOutcome {
   std::string error;
   std::string text;
   std::size_t hits = 0;
+  bool name_only = false;  // some uses were matched by name only
 };
 
 // Whether an include or import written `target` in the file at `from` (of `language`) can name the

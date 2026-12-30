@@ -598,6 +598,7 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
   std::string head = counts[0] > 0 ? counted(counts[0]) + " to " + who : none + who;
   if (counts[1] > 0) head += "; " + std::to_string(counts[1]) + (counts[0] > 0 ? " more" : "") + " through a base";
   if (counts[2] > 0) head += "; " + std::to_string(counts[2]) + (counts[0] + counts[1] > 0 ? " more" : "") + " matched by name only";
+  out.name_only = counts[2] > 0;
   if (left_out > 0) {
     head += "; " + left_out_text(left_out, calls, name, set.all.size() > 1);
   }

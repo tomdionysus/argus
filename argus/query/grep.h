@@ -54,6 +54,7 @@ struct GrepOutcome {
   std::size_t matches = 0;   // lines matched, shown or not
   std::size_t files = 0;     // files with a match
   std::size_t searched = 0;  // files read
+  bool fallback = false;     // nothing matched as written, so the pattern was read more widely
 };
 
 GrepOutcome grep(port::Files& files, const std::string& root, const store::Snapshot& snapshot, const GrepRequest& request);

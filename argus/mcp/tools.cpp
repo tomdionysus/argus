@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "argus/mcp/call_log.h"
 #include "argus/query/brief.h"
 #include "argus/query/find.h"
 #include "argus/query/grep.h"
@@ -273,15 +274,20 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
   bool ok = false;
   std::string answer;
   std::string why;
+  bool empty = false;
+  unsigned marks = 0;
   if (name == "map") {
     map.path = relative(paths[0]).value_or("");
     map.budget = budget;
     auto out = query::map(_files, root, snapshot, map);
+    empty = out.symbols == 0;
     ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   } else if (name == "find") {
     find.paths = std::move(filters);
     find.budget = budget;
     auto out = query::find(snapshot, find);
+    empty = out.definitions + out.files == 0;
+    marks |= out.fallback ? mark_fallback : 0u;
     ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   } else if (name == "show") {
     query::ShowRequest show{.target = target, .paths = std::move(filters), .budget = budget};
@@ -292,9 +298,12 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
       show.target = *path + target.substr(span->path.size());
     }
     auto out = query::show(_files, root, snapshot, show);
+    empty = out.shown == 0;
     ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   } else if (name == "brief") {
     auto out = query::brief(_files, root, snapshot, {.name = target, .paths = std::move(filters), .budget = budget});
+    empty = out.definitions == 0;
+    marks |= out.name_only ? mark_name_only : 0u;
     ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   } else if (name == "refs") {
     refs.target = target;
@@ -306,16 +315,26 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
     refs.paths = std::move(filters);
     refs.budget = budget;
     auto out = query::refs(_files, root, snapshot, refs);
+    empty = out.hits == 0;
+    marks |= out.name_only ? mark_name_only : 0u;
     ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   } else {
     grep.paths = std::move(filters);
     grep.budget = budget;
     auto out = query::grep(_files, root, snapshot, grep);
+    empty = out.matches == 0;
+    marks |= out.fallback ? mark_fallback : 0u;
     ok = out.ok, answer = std::move(out.text), why = std::move(out.error);
   }
   if (!ok) return answered(why, true);
-  if (!indexed->stale.empty()) answer = "the index could not be refreshed (" + indexed->stale + "); answering from it as it stands\n" + answer;
-  return answered(std::move(answer));
+  marks |= empty ? mark_empty : 0u;
+  if (!indexed->stale.empty()) {
+    answer = "the index could not be refreshed (" + indexed->stale + "); answering from it as it stands\n" + answer;
+    marks |= mark_stale;
+  }
+  ToolCall call = answered(std::move(answer));
+  call.result->marks = marks;
+  return call;
 }
 
 }  // namespace argus::mcp

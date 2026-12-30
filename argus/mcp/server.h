@@ -32,6 +32,7 @@ inline constexpr std::string_view protocol_versions[] = {"2025-06-18", "2025-03-
 struct ToolResult {
   std::string text;
   bool error = false;
+  unsigned marks = 0;  // CallMark bits, for the call log; never sent
 };
 
 // A call to a tool by a name not in the list, or with arguments it cannot take, answers with

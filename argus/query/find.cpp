@@ -354,8 +354,10 @@ FindOutcome find(const store::Snapshot& snapshot, const FindRequest& request) {
     } else if (prefix_only) {
       heading = plural(n, "definition", "definitions") + " beginning with " + wanted;
     } else if (tier == Tier::prefix) {
+      out.fallback = true;
       heading = "no definition named " + wanted + "; " + std::to_string(n) + " beginning with it";
     } else {
+      out.fallback = true;
       heading = "no definition named or beginning with " + wanted + "; " + plural(n, "close match", "close matches");
     }
     if (out.files > 0) heading += ", " + plural(out.files, "file", "files");

@@ -322,6 +322,7 @@ BriefOutcome brief(port::Files& files, const std::string& root, const store::Sna
   }
 
   sections.push_back({"tests: " + counted(tests, calls, 0, name, false), std::move(tests.rows), kAskRefs});
+  out.name_only = outside.counts[2] + tests.counts[2] > 0;
 
   const std::size_t limit = std::clamp<std::size_t>(request.budget, 50, core::max_budget) * 4;
   out.text = head + laid_out(sections, limit > head.size() ? limit - head.size() : 0);

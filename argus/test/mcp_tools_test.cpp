@@ -9,6 +9,7 @@
 
 #include "argus/index/indexer.h"
 #include "argus/lang/parser.h"
+#include "argus/mcp/call_log.h"
 #include "argus/mcp/tools.h"
 #include "argus/query/brief.h"
 #include "argus/query/find.h"
@@ -204,6 +205,33 @@ TEST(McpTools, AnAnswerFromAStaleIndexSaysSo) {
   EXPECT_FALSE(stale.error);
   EXPECT_EQ(stale.text, "the index could not be refreshed (the disk is full); answering from it as it stands\n" + fresh);
   EXPECT_EQ(w.refreshes, 2);
+}
+
+// Each answer carries its marks for the call log, which the wire never sees.
+TEST(McpTools, MarksWhatAnAnswerWas) {
+  World w;
+  w.files.put(kRoot + "/net/relay.cpp", "template <class T>\nbool relay(T& peer) {\n  return peer.open(\"b\");\n}\n");
+  EXPECT_EQ(w.answer("find", R"({"name":"Session"})").marks, 0u);
+  EXPECT_EQ(w.answer("find", R"({"name":"nothing_by_this_name"})").marks, unsigned{mark_empty});
+  EXPECT_EQ(w.answer("find", R"({"name":"Sess"})").marks, unsigned{mark_fallback});
+  EXPECT_EQ(w.answer("find", R"({"name":"Sess*"})").marks, 0u);
+  EXPECT_EQ(w.answer("find", R"({"name":"Sesion"})").marks, unsigned{mark_fallback});
+  EXPECT_EQ(w.answer("map", R"({"path":"../app"})").marks, 0u);
+  EXPECT_EQ(w.answer("show", R"({"target":"Session"})").marks, 0u);
+  EXPECT_EQ(w.answer("show", R"({"target":"Nobody"})").marks, unsigned{mark_empty});
+  EXPECT_EQ(w.answer("grep", R"({"pattern":"open"})").marks, 0u);
+  EXPECT_EQ(w.answer("grep", R"({"pattern":"no such text anywhere"})").marks, unsigned{mark_empty});
+  EXPECT_EQ(w.answer("refs", R"({"target":"nobody_calls_this"})").marks, unsigned{mark_empty});
+  const ToolResult refs = w.answer("refs", R"({"target":"Session::open"})");
+  ASSERT_NE(refs.text.find("matched by name only"), std::string::npos) << refs.text;
+  EXPECT_EQ(refs.marks, unsigned{mark_name_only});
+  const ToolResult brief = w.answer("brief", R"({"name":"Session::open"})");
+  ASSERT_NE(brief.text.find("matched by name only"), std::string::npos) << brief.text;
+  EXPECT_EQ(brief.marks, unsigned{mark_name_only});
+  EXPECT_EQ(w.answer("refs", R"({"target":"connect"})").marks & mark_name_only, 0u);
+  w.stale = "the disk is full";
+  EXPECT_EQ(w.answer("find", R"({"name":"nothing_by_this_name"})").marks, unsigned{mark_empty | mark_stale});
+  EXPECT_EQ(w.answer("find", R"({"name":"Session"})").marks, unsigned{mark_stale});
 }
 
 }  // namespace
