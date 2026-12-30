@@ -777,6 +777,63 @@ std::string relations(const core::Structure& structure) {
   return out;
 }
 
+// An export macro between `class` and the name is not the name: the type keeps its name, bases and
+// members.
+TEST(Lang, AnExportMacroIsNotTheTypesName) {
+  Parser parser;
+  const core::Structure structure = parser.parse(Language::cpp,
+                                                 "namespace d {\n"                                          // 1
+                                                 "class DAGDA_EXPORT Node : public Base {\n"                // 2
+                                                 " public:\n"                                               // 3
+                                                 "  void open();\n"                                         // 4
+                                                 "};\n"                                                     // 5
+                                                 "struct DANNAN_API Plan {\n"                               // 6
+                                                 "  int steps;\n"                                           // 7
+                                                 "};\n"                                                     // 8
+                                                 "class __attribute__((visibility(\"default\"))) Wide {\n"  // 9
+                                                 "  void go();\n"                                           // 10
+                                                 "};\n"                                                     // 11
+                                                 "}\n");                                                    // 12
+  const std::string out = outline(structure);
+  expect_lines(out,
+               {"class d::Node 2-5 in d | class DAGDA_EXPORT Node : public Base", "method d::Node::open 4-4 in d::Node | void open()",
+                "struct d::Plan 6-8 in d | struct DANNAN_API Plan", "field d::Plan::steps 7-7 in d::Plan | int steps",
+                "method d::Wide::go 10-10 in d::Wide | void go()"},
+               {});
+  EXPECT_EQ(out.find("d::DAGDA_EXPORT"), std::string::npos) << out;
+  EXPECT_EQ(out.find("d::DANNAN_API"), std::string::npos) << out;
+  EXPECT_NE(relations(structure).find("2 base Base from d::Node\n"), std::string::npos) << relations(structure);
+}
+
+// A call-shaped macro after a declarator annotates it: the member keeps its name, and the macro is
+// neither a definition nor a call; it is left out with its arguments, which grep still finds.
+TEST(Lang, AnAnnotationMacroIsNotADefinitionOrACall) {
+  Parser parser;
+  const core::Structure structure = parser.parse(Language::cpp,
+                                                 "class Store {\n"                                           // 1
+                                                 "  void put() DANNAN_REQUIRES(_mutex);\n"                   // 2
+                                                 "  void get() const DANNAN_EXCLUDES(_mutex);\n"             // 3
+                                                 "  Mutex _mutex;\n"                                         // 4
+                                                 "  std::map<int, int> _slots DANNAN_GUARDED_BY(_mutex);\n"  // 5
+                                                 "  int _count GUARDED_BY(_mutex) = 0;\n"                    // 6
+                                                 "};\n");                                                    // 7
+  const std::string out = outline(structure);
+  expect_lines(out,
+               {"field Store::_slots 5-5 in Store | std::map<int, int> _slots DANNAN_GUARDED_BY(_mutex)",
+                "field Store::_count 6-6 in Store | int _count GUARDED_BY(_mutex) = 0"},
+               {});
+  EXPECT_EQ(out.find("GUARDED_BY 5"), std::string::npos) << out;
+  EXPECT_EQ(out.find("Store::DANNAN_GUARDED_BY"), std::string::npos) << out;
+  EXPECT_EQ(out.find("Store::GUARDED_BY"), std::string::npos) << out;
+  EXPECT_NE(out.find("method Store::put 2-2"), std::string::npos) << out;
+  EXPECT_NE(out.find("method Store::get 3-3"), std::string::npos) << out;
+  const std::string uses = occurrence_lines(structure);
+  for (const char* macro : {"DANNAN_REQUIRES", "DANNAN_EXCLUDES", "DANNAN_GUARDED_BY", "GUARDED_BY"}) {
+    EXPECT_EQ(uses.find(std::string(macro) + " "), std::string::npos) << macro << " in\n" << uses;
+  }
+  EXPECT_NE(uses.find("std 5 in Store::_slots\n"), std::string::npos) << uses;
+}
+
 // Includes as written, without their quotes or brackets, wherever the preprocessor allows them at
 // file scope; each base of a named class or struct, without its template arguments.
 TEST(Lang, CFamilyRelations) {
@@ -992,7 +1049,7 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
       {Language::c, "#include \"a.h\"\n/** Doc. */\nstruct s { int x; };\nstatic int f(int a) { return g(a); }\n"},
       {Language::cpp,
        "#include <vector>\nnamespace n {\ntemplate <class T> class A : public B<T>, C {\n public:\n  A();\n  int m() const { return k(x) + ::h(); }\n};\n"
-       "TEST(S, T) { EXPECT_EQ(f(), 1); }\n}  // namespace n\n"},
+       "TEST(S, T) { EXPECT_EQ(f(), 1); }\nclass N_API D { int _v N_GUARDED_BY(_m); void p() N_REQUIRES(_m); };\n}  // namespace n\n"},
       {Language::javascript, "import x from './x.js';\nconst y = require('y');\nexport class A extends x.B { m() { return f(); } }\nfunction g() {}\n"},
       {Language::typescript,
        "import type { T } from '../t';\nexport interface I extends J<T> { a: number }\nexport class C implements I { a = 1; }\ntype U = T | I;\n"},
@@ -1009,7 +1066,7 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
     all += outline(s) + occurrence_lines(s) + written_lines(s) + relations(s);
     for (const core::Symbol& symbol : s.symbols) all += std::to_string(symbol.doc.first_line) + "-" + std::to_string(symbol.doc.last_line) + "\n";
   }
-  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{1}, std::uint64_t{8692435685685746398u})) << all;
+  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{2}, std::uint64_t{11663868245599331728u})) << all;
 }
 
 }  // namespace

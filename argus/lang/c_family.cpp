@@ -9,9 +9,12 @@
 #include <cctype>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "argus/lang/parser.h"
 #include "argus/lang/types.h"
@@ -105,7 +108,8 @@ const Grammar kCFamily{"::", c_identifier, c_doc, kCClimbs, kCAccesses, "this", 
 // what is defined inside one is not part of the file's map.
 class CFamily : public Walk {
  public:
-  CFamily(TSParser* parser, std::string_view source, core::Structure& out) : Walk(kCFamily, source, out), _parser(parser) {}
+  CFamily(TSParser* parser, std::string_view source, std::string_view parsed, core::Structure& out)
+      : Walk(kCFamily, source, out), _parser(parser), _parsed(parsed) {}
 
   void visit(TSNode node, std::size_t depth, std::int32_t parent, const std::string& scope, bool in_type) {
     if (depth > max_nesting || ts_node_is_null(node)) return;
@@ -149,7 +153,7 @@ class CFamily : public Walk {
     }
     const TSRange range{TSPoint{row, 0}, ts_node_end_point(error), restart, end};
     if (!ts_parser_set_included_ranges(_parser, &range, 1)) return true;
-    TSTree* tree = ts_parser_parse_string(_parser, nullptr, _source.data(), static_cast<std::uint32_t>(_source.size()));
+    TSTree* tree = ts_parser_parse_string(_parser, nullptr, _parsed.data(), static_cast<std::uint32_t>(_parsed.size()));
     ts_parser_set_included_ranges(_parser, nullptr, 0);
     if (tree == nullptr) return true;
     visit(ts_tree_root_node(tree), depth + 1, -1, "", false);
@@ -403,15 +407,160 @@ class CFamily : public Walk {
   }
 
   TSParser* _parser;
+  std::string_view _parsed;   // what the parser reads: the source, its annotation macros blanked
   std::size_t _reparsed = 0;  // bytes parsed again in recovery
 };
 
 }  // namespace
 
-void walk_c_family(TSParser* parser, std::string_view source, TSNode root, core::Structure& out) {
-  CFamily family(parser, source, out);
+void walk_c_family(TSParser* parser, std::string_view source, std::string_view parsed, TSNode root, core::Structure& out) {
+  CFamily family(parser, source, parsed, out);
   family.visit(root, 0, -1, "", false);
   family.occurrences(root);
+}
+
+namespace {
+
+// A token of C or C++ as the blanking needs it: an identifier, or one character of punctuation.
+struct Token {
+  std::uint32_t begin = 0;
+  std::uint32_t end = 0;
+  bool identifier = false;
+};
+
+bool upper_name(std::string_view word) {
+  if (word.size() < 2) return false;
+  bool letter = false;
+  for (const char c : word) {
+    if (c >= 'A' && c <= 'Z') {
+      letter = true;
+    } else if (c != '_' && (c < '0' || c > '9')) {
+      return false;
+    }
+  }
+  return letter;
+}
+
+// The identifiers and punctuation of `source`, past comments, literals and preprocessor lines.
+std::vector<Token> c_tokens(std::string_view source) {
+  std::vector<Token> out;
+  const std::size_t n = source.size();
+  bool line_start = true;
+  std::size_t i = 0;
+  while (i < n) {
+    const char c = source[i];
+    if (c == '\n') {
+      line_start = true;
+      ++i;
+    } else if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v') {
+      ++i;
+    } else if (c == '#' && line_start) {
+      while (i < n && source[i] != '\n') i += source[i] == '\\' && i + 1 < n ? 2 : 1;
+    } else if (c == '/' && i + 1 < n && source[i + 1] == '/') {
+      while (i < n && source[i] != '\n') ++i;
+    } else if (c == '/' && i + 1 < n && source[i + 1] == '*') {
+      const std::size_t close = source.find("*/", i + 2);
+      i = close == std::string_view::npos ? n : close + 2;
+    } else if (c == '"' || c == '\'') {
+      line_start = false;
+      std::size_t j = i + 1;
+      if (c == '"' && i > 0 && source[i - 1] == 'R') {
+        const std::size_t paren = source.find('(', j);
+        const std::string close = ")" + std::string(source.substr(j, paren == std::string_view::npos ? 0 : paren - j)) + "\"";
+        const std::size_t end = paren == std::string_view::npos ? std::string_view::npos : source.find(close, paren);
+        i = end == std::string_view::npos ? n : end + close.size();
+        continue;
+      }
+      while (j < n && source[j] != c && source[j] != '\n') j += source[j] == '\\' ? 2 : 1;
+      i = std::min(n, j + 1);
+    } else if (std::isalpha(static_cast<unsigned char>(c)) != 0 || c == '_') {
+      line_start = false;
+      std::size_t j = i;
+      while (j < n && (std::isalnum(static_cast<unsigned char>(source[j])) != 0 || source[j] == '_')) ++j;
+      out.push_back({static_cast<std::uint32_t>(i), static_cast<std::uint32_t>(j), true});
+      i = j;
+    } else if (std::isdigit(static_cast<unsigned char>(c)) != 0) {
+      line_start = false;
+      while (i < n && (std::isalnum(static_cast<unsigned char>(source[i])) != 0 || source[i] == '.' || source[i] == '\'')) ++i;
+    } else {
+      line_start = false;
+      out.push_back({static_cast<std::uint32_t>(i), static_cast<std::uint32_t>(i + 1), false});
+      ++i;
+    }
+  }
+  return out;
+}
+
+bool any_of(std::string_view word, std::initializer_list<std::string_view> words) { return std::find(words.begin(), words.end(), word) != words.end(); }
+
+}  // namespace
+
+std::string blank_annotation_macros(std::string_view source) {
+  if (source.size() > std::numeric_limits<std::uint32_t>::max()) return {};
+  const std::vector<Token> tokens = c_tokens(source);
+  const auto word = [&](std::size_t k) { return k < tokens.size() ? source.substr(tokens[k].begin, tokens[k].end - tokens[k].begin) : std::string_view(); };
+  const auto is = [&](std::size_t k, char p) { return k < tokens.size() && !tokens[k].identifier && source[tokens[k].begin] == p; };
+  // Where each `(` closes, and which `(` each `)` opens.
+  std::vector<std::size_t> match(tokens.size(), tokens.size());
+  std::vector<std::size_t> open;
+  for (std::size_t k = 0; k < tokens.size(); ++k) {
+    if (is(k, '(')) {
+      open.push_back(k);
+    } else if (is(k, ')') && !open.empty()) {
+      match[k] = open.back();
+      match[open.back()] = k;
+      open.pop_back();
+    }
+  }
+  std::string out;
+  const auto blanked_at = [&](std::size_t k) { return !out.empty() && out[tokens[k].begin] == ' '; };
+  // What may stand before a macro that annotates a declarator, and what may follow it; after another
+  // call-shaped macro only if that one was blanked, so `A(x) B(y);` in a body is left alone.
+  const auto declarator_end = [&](std::size_t k) {
+    if (is(k, ']')) return true;
+    if (is(k, ')')) {
+      const std::size_t o = match[k];
+      if (o >= tokens.size() || o == 0) return false;
+      const std::size_t before = o - 1;
+      if (tokens[before].identifier) {
+        if (upper_name(word(before))) return blanked_at(before);
+        return !any_of(word(before), {"if", "while", "for", "switch", "catch", "return", "sizeof", "alignof", "decltype", "typeid", "static_assert", "alignas",
+                                      "__attribute__", "__declspec", "defined"});
+      }
+      return is(before, '>') || is(before, ')');
+    }
+    if (!tokens[k].identifier) return false;
+    const std::string_view w = word(k);
+    if (any_of(w, {"const", "volatile", "override", "final", "noexcept"})) return true;
+    return !any_of(w,
+                   {"return",    "throw",        "case",      "else",    "do",       "goto",     "new",     "delete",   "co_return", "co_yield",  "co_await",
+                    "sizeof",    "operator",     "using",     "typedef", "template", "typename", "class",   "struct",   "union",     "enum",      "namespace",
+                    "public",    "private",      "protected", "static",  "inline",   "extern",   "virtual", "explicit", "friend",    "constexpr", "consteval",
+                    "constinit", "thread_local", "register",  "mutable", "auto",     "void",     "int",     "char",     "bool",      "long",      "short",
+                    "unsigned",  "signed",       "float",     "double",  "export",   "import",   "module",  "requires", "concept"});
+  };
+  const auto declaration_goes_on = [&](std::size_t k) {
+    if (k >= tokens.size()) return false;
+    if (is(k, ';') || is(k, '=') || is(k, '{') || is(k, ',') || is(k, ':')) return true;
+    if (!tokens[k].identifier) return false;
+    const std::string_view w = word(k);
+    return any_of(w, {"const", "override", "final", "noexcept", "try"}) || (upper_name(w) && is(k + 1, '('));
+  };
+  const auto blank = [&](std::uint32_t begin, std::uint32_t end) {
+    if (out.empty()) out.assign(source);
+    for (std::uint32_t b = begin; b < end; ++b) {
+      if (out[b] != '\n') out[b] = ' ';
+    }
+  };
+  for (std::size_t k = 1; k < tokens.size(); ++k) {
+    if (!tokens[k].identifier || !upper_name(word(k))) continue;
+    if (any_of(word(k - 1), {"class", "struct", "union"}) && tokens[k - 1].identifier && k + 1 < tokens.size() && tokens[k + 1].identifier) {
+      blank(tokens[k].begin, tokens[k].end);
+    } else if (is(k + 1, '(') && match[k + 1] < tokens.size() && declarator_end(k - 1) && declaration_goes_on(match[k + 1] + 1)) {
+      blank(tokens[k].begin, tokens[match[k + 1]].end);
+    }
+  }
+  return out;
 }
 
 }  // namespace argus::lang

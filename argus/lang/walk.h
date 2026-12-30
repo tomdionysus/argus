@@ -151,7 +151,14 @@ class Walk {
 
 // Each fills `out` from a parsed tree of `source`. The C family's needs the parser, to parse
 // again past a break at file scope.
-void walk_c_family(TSParser* parser, std::string_view source, TSNode root, core::Structure& out);
+// `parsed` is `source` as the parser read it, which may have its annotation macros blanked.
+void walk_c_family(TSParser* parser, std::string_view source, std::string_view parsed, TSNode root, core::Structure& out);
+
+// `source` with the C family's annotation macros blanked byte for byte, newlines kept, so that the
+// parser sees the declarations they annotate: an export macro between `class`, `struct` or `union`
+// and the name, and a call-shaped macro after a declarator (`_m GUARDED_BY(m);`). Empty when
+// there is none.
+std::string blank_annotation_macros(std::string_view source);
 void walk_script(std::string_view source, TSNode root, core::Structure& out);  // JavaScript, TypeScript, TSX
 void walk_rust(std::string_view source, TSNode root, core::Structure& out);
 void walk_python(std::string_view source, TSNode root, core::Structure& out);

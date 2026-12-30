@@ -76,12 +76,14 @@ core::Structure Parser::parse(core::Language language, std::string_view source) 
       return out;
   }
   if (source.empty() || source.size() > std::numeric_limits<std::uint32_t>::max() || !ts_parser_set_language(_parser, grammar)) return out;
-  TSTree* tree = ts_parser_parse_string(_parser, nullptr, source.data(), static_cast<std::uint32_t>(source.size()));
+  const std::string blanked = walk == nullptr ? blank_annotation_macros(source) : std::string();
+  const std::string_view parsed = blanked.empty() ? source : std::string_view(blanked);
+  TSTree* tree = ts_parser_parse_string(_parser, nullptr, parsed.data(), static_cast<std::uint32_t>(parsed.size()));
   if (tree == nullptr) return out;
   if (walk != nullptr) {
     walk(source, ts_tree_root_node(tree), out);
   } else {
-    walk_c_family(_parser, source, ts_tree_root_node(tree), out);
+    walk_c_family(_parser, source, parsed, ts_tree_root_node(tree), out);
   }
   ts_tree_delete(tree);
   return out;
