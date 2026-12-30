@@ -15,7 +15,20 @@ State (2026-12-30, late):
 - The call log starts with 0.1.6 servers: per-tool figures go to the LDC
   with the benchmark.
 
-In progress: 0.1.7, a patch. Done and committed, 403 tests:
+0.1.7 is tagged (23e29c1), pushed and installed; settings.json unchanged.
+The 10 servers (pids 70157 70802 71150 71665 71854 72239 74451 74557 74839
+78126) had not moved at install; the LDC report with the pids after and
+each server's version is owed once they have answered.
+The agents' agreement (Tom: "worth coming to an agreement with the agents"
+on what Argus can realistically do): proposed to the LDC to circulate. It
+says what each mark means (resolved: trust; by name: possible, confirm with
+grep when completeness matters), what Argus will not do, what it owes
+(never wrong without a mark, the "0 resolved, 1 possible" headline, fixes
+ranked wrong > decidable gaps > noise), and asks each session for two real
+lookups for the benchmark. Waits on the answers; then into the README and
+the Decisions. Benchmark ahead of (b) was asked of Tom, unanswered.
+
+0.1.7, as cut. 403 tests:
 - 68 and 13 (cb84951): a callee bound by a parameter or local reads "local".
 - 69 (cb84951): a doc comment's grep hit is labelled with what it documents.
 - 71 (7acc3c9): a path the index does not hold resolves no include; an include
