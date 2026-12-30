@@ -15,59 +15,42 @@ State (2026-12-30, late):
 - The call log starts with 0.1.6 servers: per-tool figures go to the LDC
   with the benchmark.
 
-In progress: 0.1.7, a patch: wrong answers Tenkai found (0.1.5 retest,
-detail given), ahead of the benchmark because an unmarked wrong answer
-breaks "no answer wrong without a mark":
-1. 68: `refs ServerFinder.open callees` gives `resolve ->
-   tools/shadows.ts:45`. `resolve` is a parameter of the arrow passed to
-   `new Promise((resolve) => ...)` (lib/ServerFinder.ts:138, calls at 143
-   and 150); shadows.ts:45 is a top-level const in a script ServerFinder
-   never imports. A callee bound by a parameter or local in scope is
-   "local", never another file's definition; and a JS/TS top-level
-   definition in another file is reached only through an import. `finish`
-   (146, a local const arrow) reads "not defined in the index" and should
-   read "local" (Tenkai's 13).
-2. 69: `grep wss://` labels line 98, a JSDoc comment above `own ():
-   string {` (99) in class ServerFinder, "ServerFinder"; it should be
-   "ServerFinder.own", the member the comment documents, as show and
-   brief already attach it.
-   `socket.close()` on a local `let socket: FinderSocket` (139) giving 24
-   unrelated closes is (b), typed TS locals.
-3. The LDC (on 0.1.6): ten servers upgrading at once after a structure
-   change each parse the whole tree, because the parse runs outside the
-   store lock by design. Measured on Dannan (723 files): one cold `index`
-   4.45 s, ten on one root together 24.1 s; warm, ten together 0.33 s. The
-   LDC's other point (the serving thread blocks during the check) does not
-   hold: the check runs on `checks`, as the tests show; answered with the
-   figures. Fix: a per-root build lock beside the store, held for the
-   parse of a cold or large build, whose loser waits, then re-stats and
-   finds the work done; and the upgrade's `index` child at lower
-   priority. Reds: two refreshes of a cold store parse each file once; N
-   servers on one root upgrading give one build; an end-to-end request
-   during the upgrade's index is answered within its deadline.
-4. 71 (Dannan, 0.1.6, a false claim): MCP `refs includes
-   dannan/does_not_exist/time.h` (and `dannan/sched/time.h`, also missing)
-   answers "3 files include or import ..., resolved by path", listing three
-   `#include <time.h>` (cpu_pacing.cpp:10, worker_pool.cpp:10,
-   thread_cpu.cpp:10). A path the index does not hold is "no such file in
-   the index"; a basename match is never "resolved by path". Supersedes the
-   owed small item (Dannan 3).
-5. grep accepts `--path` as find and refs do (Dannan and Forest Quest,
-   0.1.6); refs takes no positional path ("name one thing"): say to use
-   `--path`. With it: grep `-n` accepted as a no-op, lines are always
-   numbered (Ilmarinen, 0.1.6); `--help` puts `status` beside `index`
-   (AthenaSIP).
-The LDC ACCEPTED item 3 (the build lock, the lower-priority index child,
-reds a to c) and asked: ship 0.1.7 with it; report the server count and
-pids before and after, and each session's server version afterwards.
-Done and committed: 4, 71 (7acc3c9, 398 tests,
-`Refs.NothingResolvesToAPathNotInTheIndex`: a target the index does not
-hold matches only an include written as exactly it, "as written; it is
-not in the index"). Done and committed (cb84951, 397 tests): 1, 68 and 13
-(`Refs.ACallOfAParameterOrALocalIsLocal`: JS and TS declare parameters and
-locals, a local callee reads "local"); 2, 69
-(`Grep.LabelsADocCommentWithWhatItDocuments`). Then replies to Tenkai,
-Dannan and Forest Quest, and the version, cycle and LDC report.
+In progress: 0.1.7, a patch. Done and committed, 403 tests:
+- 68 and 13 (cb84951): a callee bound by a parameter or local reads "local".
+- 69 (cb84951): a doc comment's grep hit is labelled with what it documents.
+- 71 (7acc3c9): a path the index does not hold resolves no include; an include
+  written as exactly it is listed "as written; it is not in the index".
+- grep takes `--path` and `-n` (a no-op); refs with a second word says to
+  narrow with `--path`; `--help` reads "status  index, by its older name".
+- The LDC's burst (accepted): a refresh with more than 64 files to read takes
+  the store's `build` lock (`Store::lock_build`, waits up to 60 s, then
+  parses alongside), re-stats under it and drops what another published;
+  the report counts `built_elsewhere`, shown "0 indexed (809 by another
+  process meanwhile)". The upgrade's warm-up is `index --background`
+  (setpriority 10). Measured on Dannan, scratch HOME: one cold 1.98 s, ten
+  cold together 2.2 s (24.1 s before).
+- Tir ML bug 1: an anonymous-namespace function is a candidate of its own
+  file only (WorldJob::report's hex, counts_json, view now world.cpp's).
+- Forest Quest bug 1: brief's overrides keep to the method's language family.
+Next for 0.1.7: the version (CMakeLists, core_test, COMPLETED.md), the cycle,
+install, then the LDC report: server count and pids before and after (the
+first real self-upgrade: expect the same pids, `--resume` on the command
+line) and each session's server version afterwards. Replies owed: Tenkai (68,
+69), Dannan (71, --path, "0 indexed"), Forest Quest (--path, bug 1; 2 to 15
+filed), Ilmarinen (-n; the rest filed), Dagda (--path), Tir ML (bug 1; bug 2
+and the rest filed), Macha, Nightcap, AthenaSIP, tomcully.com (filed).
+New reports filed, not in 0.1.7: Forest Quest 2 (find's "1 file" count
+against 5 listed), 3 (LLMS.yaml `path` as a list), 4 (name-only across
+languages and arity, with (c)), 5-9 and 10-15 (C++ and TS resolution, (b));
+Tir ML bug 2 (overloads merged: split by argument count, or say merged),
+Search implementations labelled by name though resolved (with 44), map small
+budget (f), a long hit naming its best lines, one-line nearest names on a
+miss (39); Tenkai: find lists a "files" section repeating the headings;
+Dannan 5 (indirect implementations "through WorldClock", qualified bases
+resolved, with 44), 6 (ranking, (d)); Dagda: dependency roots (e, with the
+root argument), code before prose in about (d), the code/prose split of a
+count; Ilmarinen: generic hook type argument (b), `--rev` (history), a
+sibling root (the root argument).
 Then the benchmark (I1): about 20 real lookups against grep plus Read,
 giving time, bytes and tokens, and whether each was right. It goes with
 every tag, together with the process watch.
