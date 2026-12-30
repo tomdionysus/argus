@@ -117,6 +117,13 @@ The state (2026-12-30, 20:50Z):
   "outside the index: <type>", never name-only, and counts keep the two
   apart ("1 resolved, 2 outside"). The root argument as a minor goes to
   Tom through the LDC: send a few lines of design and the version.
+  AthenaSIP confirmed 40. 57 AthenaSIP: `find --about "e2e trunk focus
+  conference" --path 'test/**'` ranks phone.py `tap()` (one word in a
+  comment) over test/e2e/trunk.sh and README "## Trunks": a query word in
+  the path or file name to weigh more than one in a comment (with 42, 45).
+  58 AthenaSIP: `find api --lang shell` gives 3 functions and 5 `API=`
+  variables, case folded: exact case first, then callables before
+  variables (with (d), case-folded matches unsaid).
 
 Next, in order:
 0. The LDC's order (2026-12-30), each a red first:
