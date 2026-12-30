@@ -527,11 +527,11 @@ std::string blank_annotation_macros(std::string_view source) {
         return !any_of(word(before), {"if", "while", "for", "switch", "catch", "return", "sizeof", "alignof", "decltype", "typeid", "static_assert", "alignas",
                                       "__attribute__", "__declspec", "defined"});
       }
-      return is(before, '>') || is(before, ')');
+      return is(before, '>') || is(before, ')') || is(before, ']');  // a template's, a call operator's, a lambda's
     }
     if (!tokens[k].identifier) return false;
     const std::string_view w = word(k);
-    if (any_of(w, {"const", "volatile", "override", "final", "noexcept"})) return true;
+    if (any_of(w, {"const", "volatile", "override", "final", "noexcept", "mutable"})) return true;
     return !any_of(w,
                    {"return",    "throw",        "case",      "else",    "do",       "goto",     "new",     "delete",   "co_return", "co_yield",  "co_await",
                     "sizeof",    "operator",     "using",     "typedef", "template", "typename", "class",   "struct",   "union",     "enum",      "namespace",
@@ -541,10 +541,10 @@ std::string blank_annotation_macros(std::string_view source) {
   };
   const auto declaration_goes_on = [&](std::size_t k) {
     if (k >= tokens.size()) return false;
-    if (is(k, ';') || is(k, '=') || is(k, '{') || is(k, ',') || is(k, ':')) return true;
+    if (is(k, ';') || is(k, '=') || is(k, '{') || is(k, ',') || is(k, ':') || (is(k, '-') && is(k + 1, '>'))) return true;
     if (!tokens[k].identifier) return false;
     const std::string_view w = word(k);
-    return any_of(w, {"const", "override", "final", "noexcept", "try"}) || (upper_name(w) && is(k + 1, '('));
+    return any_of(w, {"const", "override", "final", "noexcept", "mutable", "try"}) || (upper_name(w) && is(k + 1, '('));
   };
   const auto blank = [&](std::uint32_t begin, std::uint32_t end) {
     if (out.empty()) out.assign(source);

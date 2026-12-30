@@ -21,7 +21,7 @@ namespace argus::core {
 // records it, and one built under another is built again, since a file whose bytes are unchanged
 // otherwise keeps what an older walk made of it. Raise it with any change to a walk's output;
 // `Lang.TheStructureVersionPinsTheWalks` fails until it is raised.
-inline constexpr std::uint32_t structure_version = 2;
+inline constexpr std::uint32_t structure_version = 3;
 
 enum class Language : std::uint8_t { none = 0, c, cpp, javascript, typescript, tsx, rust, python, shell, markdown, cmake, yaml };
 

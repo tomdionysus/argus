@@ -834,6 +834,23 @@ TEST(Lang, AnAnnotationMacroIsNotADefinitionOrACall) {
   EXPECT_NE(uses.find("std 5 in Store::_slots\n"), std::string::npos) << uses;
 }
 
+// An annotated lambda (`[&](int n) REQUIRES(m) -> int {`) inside a function leaves the function's
+// span whole, so what follows the lambda is still the function's (Dagda's run_write).
+TEST(Lang, AnAnnotatedLambdaKeepsItsFunctionWhole) {
+  Parser parser;
+  const core::Structure structure = parser.parse(Language::cpp,
+                                                 "int run(int x) {\n"                                          // 1
+                                                 "  const auto on = [&](int n) DANNAN_REQUIRES(m) -> int {\n"  // 2
+                                                 "    return n;\n"                                             // 3
+                                                 "  };\n"                                                      // 4
+                                                 "  const auto off = [&]() mutable ARGUS_EXCLUDES(m) { };\n"   // 5
+                                                 "  note(x);\n"                                                // 6
+                                                 "  return on(x);\n"                                           // 7
+                                                 "}\n");                                                       // 8
+  expect_lines(outline(structure), {"function run 1-8 | int run(int x)"}, {});
+  expect_lines(occurrence_lines(structure), {"note 6 call in run"}, {"DANNAN_REQUIRES 2 call in run", "ARGUS_EXCLUDES 5 call in run"});
+}
+
 // Includes as written, without their quotes or brackets, wherever the preprocessor allows them at
 // file scope; each base of a named class or struct, without its template arguments.
 TEST(Lang, CFamilyRelations) {
@@ -1049,7 +1066,8 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
       {Language::c, "#include \"a.h\"\n/** Doc. */\nstruct s { int x; };\nstatic int f(int a) { return g(a); }\n"},
       {Language::cpp,
        "#include <vector>\nnamespace n {\ntemplate <class T> class A : public B<T>, C {\n public:\n  A();\n  int m() const { return k(x) + ::h(); }\n};\n"
-       "TEST(S, T) { EXPECT_EQ(f(), 1); }\nclass N_API D { int _v N_GUARDED_BY(_m); void p() N_REQUIRES(_m); };\n}  // namespace n\n"},
+       "TEST(S, T) { EXPECT_EQ(f(), 1); }\nclass N_API D { int _v N_GUARDED_BY(_m); void p() N_REQUIRES(_m); };\nint q() { auto l = [&]() N_REQUIRES(_m) -> "
+       "int { return 1; }; return l(); }\n}  // namespace n\n"},
       {Language::javascript, "import x from './x.js';\nconst y = require('y');\nexport class A extends x.B { m() { return f(); } }\nfunction g() {}\n"},
       {Language::typescript,
        "import type { T } from '../t';\nexport interface I extends J<T> { a: number }\nexport class C implements I { a = 1; }\ntype U = T | I;\n"},
@@ -1066,7 +1084,7 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
     all += outline(s) + occurrence_lines(s) + written_lines(s) + relations(s);
     for (const core::Symbol& symbol : s.symbols) all += std::to_string(symbol.doc.first_line) + "-" + std::to_string(symbol.doc.last_line) + "\n";
   }
-  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{2}, std::uint64_t{11663868245599331728u})) << all;
+  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{3}, std::uint64_t{2425025935762938999u})) << all;
 }
 
 }  // namespace
