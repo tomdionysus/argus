@@ -6,47 +6,33 @@ The design is in `TODO/2026-12-29-design.md`. Tom asked for autonomous
 development towards an installable release (2026-12-29); questions go to him
 interactively.
 
-The state (2026-12-30, 17:10Z):
-- Renamed from CodeScan to Argus (Tom, 2026-12-30); the index format is
-  flat, every version 1 (Tom: "we only need the current version"). Backup
-  of the tree before the rename:
+The state (2026-12-30, 17:00Z):
+- Renamed from CodeScan to Argus; the index format is flat, every version 1.
+  Backup before the rename:
   `~/.claude/backups/codescan-pre-argus-rename-2026-12-30.tgz`.
-- 0.1.0 is cut: annotated tag `0.1.0` on `main`, pushed with `main` and
-  `develop` to the private `tomdionysus/argus`. 306 of 306 on macOS;
-  Linux 294 of 294 before the rename (its rerun is owed, under
-  `/root/argus`). The README opens with the Claude Code install: build,
-  `cmake --install`, `claude mcp add-json --scope user` with `alwaysLoad`,
-  the allow rule `mcp__argus__*`. `CLAUDE.md` is not in the repository
-  (Tom's global gitignore).
-- Argus is not installed anywhere yet; installing waits on 0.1.1.
-- basemind is gone from the Mac (Tom; with the LDC): plugin and
-  marketplace, wrapper, plugin folders; 12 processes stopped on TERM; the
-  managed block out of 35 untracked `CLAUDE.local.md` (22 deleted, held
-  nothing else) and corvus-radioberry's copy; 196 untracked
-  `basemind.toml`; the allow entries in macha's and toms' local settings.
-  Backups in `~/.claude/backups/basemind-removal-2026-12-30/`. Left, each
-  project's own: hand-written lines in six `CLAUDE.local.md` (anghammarad,
-  forestquest, corvus-hf, corvus-radioberry, SoapyHackRFDuplex,
-  nightcap_example), the tracked `basemind.toml` and `.gitignore` lines,
-  epona's CLAUDE.md line 269: each session drops them in a "Drop
-  basemind" commit (Tom, through the LDC). `~/.cache/basemind` is deleted
-  (the LDC, at Tom's allowance). `~/.cache/codescan` is still Tom's.
+- basemind is gone from the Mac (record in `COMPLETED.md`; backups in
+  `~/.claude/backups/basemind-removal-2026-12-30/`). Each project drops its
+  own leftovers in a "Drop basemind" commit. `~/.cache/codescan` is Tom's.
+- 0.1.2 is cut (Tom, 2026-12-30, "Cut 0.1.2, install it"): tag `0.1.2` on
+  `main`, the status line, `/argus` and indexing at start, 343 tests. It is
+  installed at `~/.local/bin/argus`, registered at user scope with
+  `alwaysLoad`, `mcp__argus__*` allowed, the status line and
+  `~/.claude/skills/argus/SKILL.md` written by `argus setup claude`.
+- Tom ordered every agent to use Argus for all code queries (16:39Z,
+  through the LDC). Sessions started before their registration have no
+  Argus server at all: the status line says "not serving this session"
+  and they must restart. The LDC tells them, and collects their faults.
 
-0.1.1 is cut (tag `0.1.1` on `main`, pushed) and installed (Tom, 2026-12-30,
-"Install as planned"; a standing exception for Argus's install and cache
-paths): `~/.local/bin/argus`, registered at user scope with `alwaysLoad`,
-`mcp__argus__*` in `~/.claude/settings.json` (backup
-`settings.json.argus.bak`). The LDC tells the sessions; each picks the
-tools up when it restarts. Since then, on `develop` and installed here
-(not cut; 343 tests): setup also sets the status line and writes the
-`/argus` slash command, and the server indexes its project as it starts
-(`COMPLETED.md`). The installed binary says 0.1.1 but is ahead of the tag
-until 0.1.2 is cut.
-
-Next, in order (Tom's answers, 2026-12-30):
-1. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,
+Next, in order:
+1. Gap reports from the sessions, through the LDC. The first, from Macha:
+   trees that are not git roots (frozen copies under a git-ignored
+   `build/scratch/`) cannot be indexed, so a query cannot reach them. Wanted:
+   a way to name such a root, keeping the refusal outside it; and a check
+   that a worktree with a `.git` file is its own root (`find_root` says
+   yes). Needs design text and Tom's word before code.
+2. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,
    then I7. Q1 and Q5 are still Tom's.
-2. Item 5's Linux run with `fuzz_project` (none since the rename); links
+3. Item 5's Linux run with `fuzz_project` (none since the rename); links
    between projects need design text first.
 
 ## Improvement plan after 0.1.0 (2026-12-30; nothing started; the order is Tom's, given 2026-12-30)
@@ -273,6 +259,10 @@ Questions for Tom, each with a recommendation:
   docs):** tool search defers MCP tools by default, so the README
   registers with `add-json` and `"alwaysLoad": true`; the allow rule is
   `mcp__argus__*` (a bare `mcp__argus` is not the documented form).
+- **Only tagged builds are installed (2026-12-30, Tom):** a develop build had
+  been installed over `~/.local/bin/argus` without his word; he chose to cut
+  0.1.2 and install that. Reason: every session runs the installed binary,
+  so it must match a tag, and replacing it needs his fresh yes.
 
 - **The project tier is read when `map` answers, not stored (2026-12-30,
   mine):** the design's store had held "the LLMS.yaml as read"; reading

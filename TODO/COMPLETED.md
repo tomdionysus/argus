@@ -3,7 +3,7 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
-## The status line, `/argus` and indexing at start, after 0.1.1 (2026-12-30)
+## 0.1.2: the status line, `/argus` and indexing at start (2026-12-30)
 
 Tom found no status line shown after the install, then "no index yet" on
 it. Neither was a fault of the status line: nothing turned it on, and no
