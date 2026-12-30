@@ -24,25 +24,48 @@ State (2026-12-30, late):
   `bench/lookups.md`. Whether the benchmark runs ahead of (b) is asked of
   Tom.
 
-Next: the five rank (a) cases (the LDC's rulings, ahead of the headline
-work), then the next patch:
-- Tir ML: a "resolved" answer on a name with more than one overload says
-  the overloads are merged ("8 calls to split_words (2 overloads, not told
-  apart)"), or splits the count where the arity or qualifier decides it.
-  `refs callers split_words` printed 8 resolved, 6 of them splitter's.
-- Dannan: includes of a path not in the index (dannan/sched/time.h) against
-  `<time.h>`: fixed in 0.1.7 (71); confirm with Dannan's retest.
-- Tenkai: ServerFinder.open's `resolve` by name to tools/shadows.ts: fixed
-  in 0.1.7 (68, "local"); confirm with Tenkai's retest.
-- Nightcap 63: brief of a TS name with several same-named interfaces
-  headlines them as one and lists local uses unmarked: say how many
-  definitions are merged, and mark or leave out the file-local ones' uses.
-- Nightcap 64: refs on a CMake target says "no references" against 8 uses:
-  index target uses in `target_*` commands, or say CMake uses are not
-  indexed.
-Moved to (b) by the LDC: TEST-form test macros (Macha, with 51),
-Ilmarinen's `useApi<T>()`, tomcully.com's `shared_from_this()` self, and
-Forest Quest's `_p.keepers[place]->tend` (span of pointers, forest.h:147).
+In progress: 0.1.8, a patch (LDC: "merged overloads, Nightcap 63 and 64,
+and the quiet-moment move"). Done and committed, 405 tests:
+- a1779f8: Tenkai's 68 retest was red on 0.1.7: stores built by 0.1.6 kept
+  0.1.6's parses, since cb84951 changed what the walks write without
+  raising `core::structure_version`, and the pin hashed neither an
+  occurrence's form nor its via. Now structure 4 (every store is parsed
+  again), and the pin covers every field a walk writes, with TS and C++
+  calls of parameters and locals. Checked in tenkai: resolve, finish local.
+- 25ceb66: a resolved answer on a name whose callable definitions have more
+  than one parameter list says "(N overloads, not told apart)", in refs'
+  head and part titles and brief's head (`overloads()` in resolve.h; a
+  declaration and its definition are one however named or defaulted).
+  Tir ML's case: "8 calls to tirml::text::split_words (3 overloads, not
+  told apart)". Splitting the count by arity needs call arity in the
+  occurrences: later, with (b).
+Next for 0.1.8, in order:
+1. Nightcap 63 (in hand): a top-level TS/JS declaration that is not
+   exported, in a file that is a module, is its file's own candidate (as
+   shell and anonymous namespaces are, `Resolver::candidates`); members of
+   it too. Then check the judge keeps an own-file candidate's uses to its
+   file. Case: `brief Standing --path common/types.ts` in nightcap_example
+   merges common/types.ts:26, src/BuildView.ts:24, tools/TownPreview.ts:25.
+2. Nightcap 64: refs on a CMake target ("no references" against 8 uses in
+   `target_*`): index the uses, or say CMake uses are not indexed.
+3. The quiet-moment move (LDC: keep the guards, add a red): once the check
+   has passed, move at the next quiet moment, not the next answer. Today
+   the first answer after an install starts the check and the second
+   moves (Dannan saw two parallel calls both answer from 0.1.6).
+4. `--kind <k>` on the CLI's refs as the MCP tool names it (Tenkai).
+5. Version, the cycle, install, then one line to the LDC (version, count,
+   servers before and after, open (a) cases) and retest notes to each
+   session directly (LDC, 2026-12-30: copy the LDC only on hangs, pile-ups,
+   regressions and what needs Tom).
+For Tom (ask with the benchmark question): key the store by the release
+as well as the structure version, so that no walk change can leave stored
+parses stale (one background rebuild per tree per release, done by the
+upgrade's warm-up; per-version directories so old and new servers do not
+thrash; `gc` removes old ones). Recommended.
+Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
+not local; `~/.cache/argus` keeps f1.1.1, f1.1.2 and a stray
+`0b06e7212413448f` directory (for `gc`); MCP answers do not name the
+server's version (Dannan; with the root note, 0.2.0).
 
 New reports filed, not in 0.1.7: Forest Quest 2 (find's "1 file" count
 against 5 listed), 3 (LLMS.yaml `path` as a list), 4 (name-only across
