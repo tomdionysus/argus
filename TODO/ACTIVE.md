@@ -3,154 +3,103 @@
 ## Resume here
 
 The design is in `TODO/2026-12-29-design.md`. Tom asked for autonomous
-development towards an installable release (2026-12-29); questions go to him
-interactively.
+development towards an installable release (2026-12-29) and confirmed the
+iteration cycle (Decisions); questions go to him interactively.
 
-The state (2026-12-30, 20:50Z):
-- 0.1.5 is cut (record in COMPLETED.md, 358 tests): the wrong-answer
-  group, 43, 49, 40, 37, 33, Dagda's span fault, Dannan's 55 grouping.
-  Structure version 3, stores under `f1.1.3/`. 0.1.4 before it (349).
-  Tom confirmed the iteration cycle (Decisions).
-- Answered (Dannan, LDC accepted): a parser change does re-parse. The
-  manifest records `core::structure_version`; another version rebuilds
-  cold (`Store.AnotherStructureVersionIsBuiltAgain`), and
-  `Lang.TheStructureVersionPinsTheWalks` fails until it is raised. The
-  macro fix raises it. The LDC withdrew its "no guesses" ruling.
-- Retest reports (Tom's order: straight from sessions, numbered here, a
-  tally to the LDC when in). In: tomcully.com, Forest Quest, Macha,
-  AthenaSIP, Ilmarinen, Tir ML, Nightcap, Dannan, Dagda, Tenkai. Still to come:
-  none (Tenkai's came through the LDC: the `new`-typed local and 13).
-  Numbered on from 32:
-  33 refs of a scoped name that does not exist dumps the bare name
-  (tomcully.com; Ilmarinen `KeyDirectory::find`): answer as find does,
-  naming the scope's members. 34 vendored minified JS (prism.js) indexed
-  and quoted. 35 init-capture `[self = shared_from_this()]` then
-  `self->_store->unlock`. 36 function-local statics (`kScript`) not
-  definitions; close matches sharing only a `k`. 37 Forest Quest:
-  ForestGame.ts:201 `this.keepers.map((k) => k.tend(..))` is in neither
-  caller list of Keeper.tend (inside a method of the same name: dropped as
-  recursion?); `k` should type from `Keeper[]`. 38 Macha: test macros
-  (MACHA_FAST_TEST, TEST) as definitions of kind test with a suite, so
-  brief's tests can answer; `services_->live_api().handle()` is the
-  chained case with an explicit `LiveApi&`. 39 Dannan: close matches of a
-  miss unlabelled as guesses; `refs --kind` to be taken or name
-  `refs callers` (also tomcully.com 5). 40 AthenaSIP: a shell call binds
-  to its own file's definition or a sourced file's, not across files.
-  41 TS parameter typed by a destructured annotation (`{ api }: { api:
-  AdminApi }`) not resolved, nor on through implementations; an object
-  property (`operations.listTrunks`) not counted. 42 "quickstart" does
-  not meet "Quick Start" in about ranking or prefix. 43 Ilmarinen, worst:
-  "no references ... 1 reference to another `whoami` left out" when one
-  definition exists (`useApi<IlmarinenApi>()` then `api.whoami()`); with
-  one definition nothing is another's. Also still present: field reads
-  (`runs[0].start`) as method uses; show of a markdown section by title,
-  with an exact title ranked first in find; extra read-only roots; named
-  ignored paths (build/leg.sh). Its show-clamp report is withdrawn.
-  44 Tir ML: refs implementations says "matched by name" for bases that
-  resolve by scope. 45 find about misses a passage inside a 200-line
-  function; rank by a window, or point at the lines. 46 Nightcap: a call
-  under another qualifier (`RegisterOp::compare_and_set`) kept as a
-  name-only caller of `Registers::compare_and_set`; grep's label empty
-  for a one-line function (show is right); map's "N more not shown"
-  exceeds the file count; close matches unrelated to the name
-  (`bottles`); CLI grep `--path` (32). 47 TS structural ports
-  (`view: { hit: .. }` in an options type) not linked to callers; rank the
-  candidate whose signature fits first. 48 hits inside it()/describe()
-  callbacks unlabelled; label them by the title, as TEST bodies are.
-  49 Dagda: a call through a base outside the index (`dannan::Context&
-  _context; _context.readiness()`) resolved, unmarked, to a test
-  fixture's override (CheckedContext::readiness); a call through a base
-  is never one override, least of all a test's. 50 a bare
-  `report_control_health();` inside Node::open is "left out as a call to
-  another definition" when only one exists (likely the export macro, but
-  the "another" wording is wrong regardless: see 43). Fixed in 0.1.4.
-  51 Ilmarinen: a gtest case by the name gtest prints (`Suite.Name`)
-  should resolve to TEST, TEST_F, TEST_P (with 38). 52 Forest Quest:
-  `show <file>` should give the file from its first line, cut to the
-  budget (with the owed missing-path refusal). 53 Dannan, Ilmarinen:
-  git-ignored helper scripts (build/*.sh) unreachable: an opt-in for named
-  ignored paths, or `show` of a path outside the set read once, unindexed
-  (theme (e)). `history` asked for again (Ilmarinen), still planned.
-  54 Forest Quest: a count of calls should say in one line when
-  git-ignored text may hold more (`build/ not indexed`). 0.1.4 retest:
-  stop-word miss closed (first call 0.78 s for the rebuild, warm 0.04 s);
-  37 and 52 unchanged, as expected.
-- Owed small items: `show path` of a missing file to refuse, exit 2;
-  refs includes of a missing path matches system `<time.h>` by basename;
-  Tenkai's "local" label for parameters and locals (13); the refresh line
-  to say "tracked and untracked, not ignored"; `readOnlyHint`;
-  `statusline` with no JSON to say what it reads; `.yaml.example` by its
-  inner suffix; brief of a path to point to map.
-- Earlier usefulness themes (30 Dec, 17:00Z, LDC numbering to 31), by
-  cost: (a) BLOCKING for Dannan, Dagda, Lugh: `class DANNAN_API X` /
-  `struct DAGDA_EXPORT X` not a type, members lost; `T _m
-  DANNAN_GUARDED_BY(m)` indexed as a definition named the macro;
-  REQUIRES/EXCLUDES counted as calls. (b) call resolution: shared_ptr,
-  unique_ptr, auto/self, returned references, member chains, typed TS
-  fields, params and `new` locals, inferred returns; field writes;
-  sibling members to out-of-line definitions. (c) name-only matches: same
-  language only, never prod into tests, only callables for a call, drop
-  receivers resolved to other types, an unindexed qualifier means
-  "outside the index"; fold std callees. (d) markdown ranked over code,
-  case-folded matches unsaid. (e) roots: per-query root and worktrees,
-  extra read-only roots, named ignored paths. (f) refs Agreement::stop
-  where show resolves it; brief's path ignored in TS (12); Lua not
-  indexed, YAML with no outline; map budget fill, public-first symbols;
-  counts of uses against lines (21, 27). Full texts are in this
-  session's transcript of 30 Dec.
-- Working now: 0.1.6, the call log (LDC: "in the first tag you can"),
-  with the statusline guard and its red, then the benchmark. Design text
-  first: a bounded, rotated log in `~/.cache/argus` through a port, never
-  source text. Still open from the 0.1.4 retests: Dannan's
-  `gate_of(x).close()` (returned references, (b)); the missing-path
-  includes (owed); Dagda's `OrderedWaits::wait` 388 and 417 are on
-  `dannan::sched::ClassWaits`, outside the index, and are listed as
-  name-only when they should be "outside the index" (theme (c)); TS name
-  matches drawing in C++ calls (`Keeper.tend` lists forest.cpp, (c)).
-  0.1.5 accepted by the LDC; Dannan (55) and Dagda (span, 49) confirmed.
-  New small items: after an upgrade `argus index` says "0 indexed" when
-  the first query has already rebuilt the store (Dannan): say so. A callee
-  whose own type is unindexed reads "through a base:" though the listed
-  definition is an override, not a base (Dagda): word it as "overrides in
-  the index; the callee's type is outside it". LDC ruling (theirs, for
-  (c)): a call on a receiver of a type outside the index is reported as
-  "outside the index: <type>", never name-only, and counts keep the two
-  apart ("1 resolved, 2 outside"). The root argument as a minor goes to
-  Tom through the LDC: send a few lines of design and the version.
-  AthenaSIP confirmed 40. 57 AthenaSIP: `find --about "e2e trunk focus
-  conference" --path 'test/**'` ranks phone.py `tap()` (one word in a
-  comment) over test/e2e/trunk.sh and README "## Trunks": a query word in
-  the path or file name to weigh more than one in a comment (with 42, 45).
-  58 AthenaSIP: `find api --lang shell` gives 3 functions and 5 `API=`
-  variables, case folded: exact case first, then callables before
-  variables (with (d), case-folded matches unsaid).
+State (2026-12-30, 21:30Z):
+- 0.1.5 is cut, installed and ACCEPTED by the LDC (record in
+  COMPLETED.md, 358 tests). Structure version 3, stores under `f1.1.3/`.
+  Confirmed by the reporters: Dannan (55), Dagda (span, 56, 49),
+  AthenaSIP (40), Forest Quest (37), Ilmarinen (43).
+- Process figures at 0.1.5: 10 `argus mcp`, one per session, 0 children,
+  RSS 7-98 MB, statusline 0.02 s, warm find 0.10 s.
+
+In progress: 0.1.6, a patch tag, in this order. Each one starts with its
+design text, then its red.
+1. The call log (LDC: "in the first tag you can"). A bounded, rotated log
+   in `~/.cache/argus`, written through a port. Each line gives time,
+   session, tool, arguments, ms, bytes and exit, and says whether the
+   answer was empty, a fallback or name-only. It never holds source
+   text. Per-tool figures go with each tag.
+2. The statusline guard and its red: the statusline exits within its
+   deadline and never runs twice at once for one session.
+3. The benchmark (I1): about 20 real lookups against grep plus Read,
+   giving time, bytes and tokens, and whether each was right. It goes with
+   every tag, together with the process watch.
+Small items that may ride along: after an upgrade `argus index` says "0
+indexed" when an earlier query has already rebuilt the store, and should
+say so (Dannan). A callee whose own type is unindexed reads "through a
+base:" although the definition listed is an override; it should read
+"overrides in the index; the callee's type is outside it" (Dagda).
 
 Next, in order:
-0. The LDC's order (2026-12-30), each a red first:
-   (i) the macros (a): they block Dannan and Dagda, and raise the
-   structure version. (ii) As their own small tag, every answer that is
-   wrong without a mark ("incomplete and saying so, never wrong
-   unmarked"): 49 (a call through an unindexed base resolved to a test
-   fixture's override), 43 and 50 ("left out as another's" with one
-   definition), 40 (shell functions joined across files), 37 (k.tend
-   missing from both lists), and 33 (a scoped miss answered by the bare
-   name). Done in 0.1.5. (iii) Call resolution (b) with the root argument (item 1), then
-   the name-only rules (c) and the rest of 33 to 50. Also open from the
-   LDC's first list: 4, 8, 9 (a function passed as a value is no caller;
-   brief to count those uses apart) and 5 (brief's hint for many
-   definitions names `path`, and `path:name` is taken).
-1. Gap reports from the sessions, through the LDC. The first, from Macha:
-   trees that are not git roots (frozen copies under a git-ignored
-   `build/scratch/`) cannot be indexed, so a query cannot reach them. Wanted:
-   a way to name such a root, keeping the refusal outside it; and a check
-   that a worktree with a `.git` file is its own root (`find_root` says
-   yes). Tom's answer (2026-12-30): both, the explicit root argument on
-   every tool and verb first, then a configured list of extra trees.
-   Design text next, then tests, then code.
-2. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,
-   then I7. Q1 and Q5 are still Tom's.
-3. Item 5's Linux run with `fuzz_project` (none since the rename); links
-   between projects need design text first.
+1. The root argument on every tool and verb (Tom: "Both"; then a
+   configured list of extra trees). It is a minor version (0.2.0), so it
+   goes to Tom first through the LDC as a few lines of design with the
+   version number. It ships with the root and HEAD on answers only when
+   they differ (Decisions). It closes theme (e) in part, 53 and Macha's
+   gap report.
+2. Call resolution (b): shared_ptr and unique_ptr, auto and self,
+   returned references (Dannan's `gate_of(x).close()` and `end_waits`,
+   node.cpp 1653 and 1663), member chains, typed TS fields, parameters and
+   `new` locals, inferred returns, field writes, and sibling members to
+   out-of-line definitions. Cases 35, 38 (chain), 41, 46, 47.
+3. The name-only rules (c), under the LDC's ruling (Decisions):
+   - a receiver of a type outside the index is "outside the index:
+     <type>", counted apart (Dagda's OrderedWaits::wait 388 and 417 are on
+     `dannan::sched::ClassWaits`);
+   - matches come from the same language only, so the C++ calls drawn
+     into Keeper.tend go;
+   - never from prod into tests, and only callables for a call;
+   - std callees are folded.
+   With it goes 59 (Forest Quest): `refs callers
+   forestquest::game::Felled::restore --budget 400` spends the budget on
+   TS and canvas `context.restore()` lines, and hides the two C++ callers
+   (game_villagers_stores_test.cpp:1077, digests.h:1919) in "159 more".
+   Name-only matches in the target's language should come first, and
+   receivers known to be other types last or ruled out.
+   And 60 (Ilmarinen): with name-only matches the headline must not open
+   "no references" (read as none when deciding a deletion): "0 resolved,
+   1 possible". The TS receiver `const api = useApi<IlmarinenApi>()`
+   should type from the explicit type argument, under (b).
+4. Ranking (d), with I5: markdown ranked over code, and case-folded
+   matches unsaid. Cases 42, 45, and 57 (AthenaSIP: `find --about "e2e
+   trunk focus conference"` ranks phone.py `tap()` over trunk.sh; a query
+   word in the path or file name should weigh more than one in a comment).
+   Also 58 (AthenaSIP: `find api --lang shell` should give exact case
+   first, then callables before variables).
+5. The rest of the open cases:
+   - 34: minified vendored JS.
+   - 36: function-local statics.
+   - 38 and 51: test macros as kind test; `Suite.Name` resolves to
+     TEST, TEST_F and TEST_P.
+   - 39: close matches labelled as guesses; `refs --kind`.
+   - 44: implementations "by name" for bases that resolve by scope.
+   - 48: hits labelled with it()/describe() titles.
+   - 52: `show <file>` from the first line.
+   - 54: counts say when git-ignored text may hold more.
+   - (f): refs Agreement::stop; brief's path in TS (12); Lua, YAML
+     outlines; map budget fill; uses against lines (21, 27).
+   - From the LDC's first list: 4, 8, 9 (a function passed as a value is
+     no caller) and 5 (brief's hint for many definitions names `path`).
+   - Ilmarinen: field reads as method uses; show of a markdown section
+     by title; `history`.
+6. The improvement plan below (I2 to I8), then the Linux `fuzz_project`
+   run (item 5 of Work).
+
+Owed small items: `show path` of a missing file refuses with exit 2;
+refs includes of a missing path matches the system `<time.h>` by basename
+(Dannan 3); Tenkai's "local" label for parameters and locals (13); the
+refresh line says "tracked and untracked, not ignored"; `readOnlyHint`;
+`statusline` with no JSON says what it reads; `.yaml.example` by its
+inner suffix; brief of a path points to map.
+
+Who waits on what:
+- The LDC waits on the 0.1.6 report, then the root-argument design.
+- Every reporter waits on its retest of the groups above. Dannan retests
+  (b), Dagda retests (c), Forest Quest 59 and Ilmarinen 60.
+- Lugh's macro retest waits on Lugh opening, through the LDC.
+- Tom: Q1 and Q5 (below) are still open, their recommendations standing.
 
 ## Improvement plan after 0.1.0 (2026-12-30; nothing started; the order is Tom's, given 2026-12-30)
 
@@ -353,6 +302,11 @@ Questions for Tom, each with a recommendation:
   benchmark, call-log and process figures once they exist), and straight on
   to the next group. A minor version (new features such as the root
   argument) goes to Tom first. Regressions in an installed tag go first.
+
+- **A call on a type outside the index (2026-12-30, the LDC's ruling, for
+  (c)):** such a call is reported as "outside the index: <type>", never as
+  name-only, and a count keeps the two apart ("1 resolved, 2 outside").
+  The reason: a name-only match suggests a caller that cannot be one.
 
 - **The project is Argus (2026-12-30, Tom):** renamed from CodeScan, the
   folder included; the banner is "Argus - The Code Map".
