@@ -104,7 +104,31 @@ void Store::note_use(std::int64_t now) {
   _files.write_atomic(path_of("used"), std::to_string(now) + "\n");
 }
 
-std::string store_directory(const std::string& cache, const std::string& root) { return cache + "/" + hex16(core::content_hash(root)); }
+std::string store_name(const std::string& root) { return hex16(core::content_hash(root)); }
+
+std::string format_name() {
+  return "f" + std::to_string(manifest_version) + "." + std::to_string(segment_version) + "." + std::to_string(core::structure_version);
+}
+
+bool is_format_name(std::string_view name) {
+  if (name.size() < 6 || name.front() != 'f') return false;
+  std::size_t parts = 0;
+  std::size_t digits = 0;
+  for (std::size_t i = 1; i <= name.size(); ++i) {
+    if (i == name.size() || name[i] == '.') {
+      if (digits == 0) return false;
+      ++parts;
+      digits = 0;
+    } else if (name[i] >= '0' && name[i] <= '9') {
+      ++digits;
+    } else {
+      return false;
+    }
+  }
+  return parts == 3;
+}
+
+std::string store_directory(const std::string& cache, const std::string& root) { return cache + "/" + format_name() + "/" + store_name(root); }
 
 const Snapshot::Located* Snapshot::find(std::string_view path) const {
   const auto it = _files.find(path);

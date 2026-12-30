@@ -7,7 +7,8 @@
 
 #pragma once
 
-// Removing the stores nothing will use again. A store goes when its root is gone, when it names no
+// Removing the stores nothing will use again, in every format's directory and in the flat layout
+// 0.1.0 wrote, so an old format's stores age out once no old server uses them. A store goes when its root is gone, when it names no
 // root (a writer died before its first manifest), when its root's hash leads to another directory,
 // or when its `used` stamp is older than the request allows; a store with no stamp that reads is
 // stamped now and starts ageing. Given paths, only the stores of the roots they lead to go, whatever their state. Each is

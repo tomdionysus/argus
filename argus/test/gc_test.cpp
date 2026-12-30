@@ -9,6 +9,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <optional>
+#include <utility>
+
 #include "argus/store/store.h"
 #include "argus/test/fakes/fake_files.h"
 
@@ -23,9 +27,13 @@ constexpr std::int64_t kDay = 86400;
 
 GcRequest sweep(std::vector<std::string> roots = {}) { return {kNow, 30 * kDay, std::move(roots)}; }
 
-// A store as a publish leaves it: its root, a manifest and one segment.
-std::string make_store(test::FakeFiles& files, const std::string& root, std::size_t segment_bytes = 100) {
-  const std::string directory = store_directory(kCache, root);
+// A store as a publish leaves it: its root, a manifest and one segment. Another format's store
+// lives under that format's directory; the empty format is the flat layout 0.1.0 wrote.
+std::string make_store(test::FakeFiles& files, const std::string& root, std::size_t segment_bytes = 100,
+                       const std::optional<std::string>& format = std::nullopt) {
+  const std::string directory = !format           ? store_directory(kCache, root)
+                                : format->empty() ? kCache + "/" + store_name(root)
+                                                  : kCache + "/" + *format + "/" + store_name(root);
   files.put(directory + "/root", root + "\n");
   files.put(directory + "/manifest", format_manifest(Manifest{1, {"0000000000000001.seg"}}));
   files.put(directory + "/0000000000000001.seg", std::string(segment_bytes, 'x'));
@@ -59,10 +67,10 @@ TEST(Gc, RemovesStoresThatNameNoRootOrTheWrongOne) {
   files.put("/work/a/x.c", "int x;\n");
   files.put("/work/b/y.c", "int y;\n");
   // Left by a writer that died before its first manifest.
-  const std::string orphan = kCache + "/00000000000000aa";
+  const std::string orphan = kCache + "/" + format_name() + "/00000000000000aa";
   files.put(orphan + "/0000000000000001.seg", "partial");
   // Names a root that lives, but is not the store that root's hash leads to.
-  const std::string misnamed = kCache + "/00000000000000bb";
+  const std::string misnamed = kCache + "/" + format_name() + "/00000000000000bb";
   files.put(misnamed + "/root", "/work/b\n");
 
   const GcReport report = collect_garbage(files, kCache, sweep(), 100ms);
@@ -79,13 +87,14 @@ TEST(Gc, RemovesStoresThatNameNoRootOrTheWrongOne) {
 TEST(Gc, LeavesWhatIsBusyOrNotAStore) {
   test::FakeFiles files;
   // A first publish under way: the lock is held and the root not yet written.
-  const std::string writing = kCache + "/00000000000000cc";
+  const std::string writing = kCache + "/" + format_name() + "/00000000000000cc";
   files.put(writing + "/0000000000000001.seg", "partial");
   files.put(writing + "/lock", "");
   files.hold_lock(writing + "/lock", true);
   // Whatever else is in the cache is not Argus's to remove.
   files.put(kCache + "/notes/readme.txt", "mine");
   files.put(kCache + "/stray.txt", "mine");
+  files.put(kCache + "/f1.x.1/0123456789abcdef/root", "/work/x\n");
 
   const GcReport report = collect_garbage(files, kCache, sweep(), 10ms);
 
@@ -96,6 +105,7 @@ TEST(Gc, LeavesWhatIsBusyOrNotAStore) {
   EXPECT_TRUE(files.has(writing + "/0000000000000001.seg"));
   EXPECT_TRUE(files.has(kCache + "/notes/readme.txt"));
   EXPECT_TRUE(files.has(kCache + "/stray.txt"));
+  EXPECT_TRUE(files.has(kCache + "/f1.x.1/0123456789abcdef/root"));
 }
 
 TEST(Gc, AnEmptyOrMissingCacheHasNothingToDo) {
@@ -163,6 +173,62 @@ TEST(Gc, ForgetsTheRootAPathLeadsTo) {
   EXPECT_EQ(report.removed[0].directory, repo);
   EXPECT_EQ(report.removed[0].root, "/real/repo");
   EXPECT_TRUE(report.unknown.empty());
+}
+
+// After an upgrade the old format's stores age out by the same rules, once no old server uses them.
+TEST(Gc, SweepsTheStoresOfEveryFormat) {
+  test::FakeFiles files;
+  files.put("/work/a/x.c", "int x;\n");
+  files.put("/work/b/y.c", "int y;\n");
+  const std::string current = make_store(files, "/work/a");
+  const std::string old_idle = make_store(files, "/work/a", 100, "f0.9.9");
+  files.put(old_idle + "/used", std::to_string(kNow - 31 * kDay) + "\n");
+  const std::string old_busy = make_store(files, "/work/b", 100, "f0.9.9");
+  const std::string old_gone = make_store(files, "/work/gone", 100, "f0.9.9");
+  const std::string flat_idle = make_store(files, "/work/b", 100, "");
+  files.put(flat_idle + "/used", std::to_string(kNow - 40 * kDay) + "\n");
+  // A store under another format that its root's hash does not lead to.
+  const std::string misnamed = kCache + "/f0.9.9/00000000000000bb";
+  files.put(misnamed + "/root", "/work/a\n");
+
+  const GcReport report = collect_garbage(files, kCache, sweep(), 100ms);
+
+  std::vector<std::pair<std::string, std::string>> removed;
+  for (const auto& r : report.removed) removed.emplace_back(r.directory, r.reason);
+  ASSERT_EQ(removed.size(), 4u);
+  EXPECT_EQ(removed[0], std::make_pair(flat_idle, std::string("unused for 40 days"))) << "the flat layout first";
+  std::sort(removed.begin(), removed.end());
+  std::vector<std::pair<std::string, std::string>> expected{
+      {flat_idle, "unused for 40 days"},
+      {misnamed, "it is not the store of /work/a"},
+      {old_gone, "its root is gone"},
+      {old_idle, "unused for 31 days"},
+  };
+  std::sort(expected.begin(), expected.end());
+  EXPECT_EQ(removed, expected);
+  EXPECT_EQ(report.kept, 2u);
+  EXPECT_TRUE(files.has(current + "/0000000000000001.seg"));
+  EXPECT_TRUE(files.has(old_busy + "/0000000000000001.seg"));
+}
+
+TEST(Gc, ForgetsARootInEveryFormat) {
+  test::FakeFiles files;
+  files.put("/work/a/x.c", "int x;\n");
+  files.put("/work/b/y.c", "int y;\n");
+  const std::string current = make_store(files, "/work/a");
+  const std::string old_store = make_store(files, "/work/a", 100, "f0.9.9");
+  const std::string flat = make_store(files, "/work/a", 100, "");
+  const std::string other = make_store(files, "/work/b", 100, "f0.9.9");
+
+  const GcReport report = collect_garbage(files, kCache, sweep({"/work/a"}), 100ms);
+
+  ASSERT_EQ(report.removed.size(), 3u);
+  EXPECT_EQ(report.removed[0].directory, flat);
+  EXPECT_EQ(report.removed[1].directory, old_store);
+  EXPECT_EQ(report.removed[2].directory, current);
+  for (const auto& r : report.removed) EXPECT_EQ(r.reason, "forgotten on request");
+  EXPECT_TRUE(report.unknown.empty());
+  EXPECT_TRUE(files.has(other + "/0000000000000001.seg"));
 }
 
 TEST(Gc, AStoreNotesItsUseAtMostDaily) {

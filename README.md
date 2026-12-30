@@ -88,6 +88,22 @@ To run a verb yourself, start a line with `!` at Claude Code's prompt (see
 "By hand, in Claude Code" below). To remove Argus: `claude mcp remove argus
 --scope user`, delete the binary, and delete `~/.cache/argus/`.
 
+## Upgrading
+
+Pull, build and install again, as in step 2:
+
+```
+git pull
+cmake --build build/release
+cmake --install build/release --prefix ~/.local
+```
+
+The install writes a new file, so sessions already running keep the
+version they started with, and each new session starts the new one; restart
+the others when convenient. The registration and the permission rule name
+the server, not a version, and stay as they are. A new index format is built
+on first use beside the old one, which `argus gc` later removes.
+
 ## What it answers
 
 `find`, `grep` and `refs` list the project's own code first, then its tests,
@@ -268,8 +284,12 @@ indexes and no others.
 ## Where it keeps things
 
 The index of a root (the nearest git root, or the directory itself) lives in
-`$XDG_CACHE_HOME/argus/` or `~/.cache/argus/`, one directory per root;
-nothing is written into the repository. The configuration, which need not
+`$XDG_CACHE_HOME/argus/` or `~/.cache/argus/`, one directory per root
+under a directory for the index format (`f1.1.1/`); nothing is written into
+the repository. A release that changes the format starts a new one, so
+servers of two versions on one tree each keep their own index rather than
+rebuilding each other's; `argus gc` removes the old format's indexes once
+they have gone unused for 30 days. The configuration, which need not
 exist, is `~/.config/argus/config.yaml`:
 
 ```yaml

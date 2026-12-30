@@ -54,8 +54,15 @@ struct Manifest {
 std::optional<Manifest> parse_manifest(std::string_view bytes, std::string& error);
 std::string format_manifest(const Manifest& manifest);
 
-// The store directory for a root under the cache directory: <cache>/<16 hex of the root's hash>.
+// The store directory for a root under the cache directory: <cache>/<format>/<store name>. Each
+// format keeps its own stores, so servers of two versions on one tree do not rebuild each other's.
 std::string store_directory(const std::string& cache, const std::string& root);
+// "f<manifest>.<segment>.<structure>": every version the reader checks.
+std::string format_name();
+// Whether a directory's name has the shape format_name gives, of any version.
+bool is_format_name(std::string_view name);
+// The 16 hex digits of the root's hash.
+std::string store_name(const std::string& root);
 
 // The live state of a store as one process opened it. The views it hands out stay valid for the
 // life of the snapshot, whatever writers do meanwhile.

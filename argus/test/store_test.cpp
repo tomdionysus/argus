@@ -9,6 +9,8 @@
 
 #include <gtest/gtest.h>
 
+#include "argus/core/model.h"
+#include "argus/store/segment.h"
 #include "argus/test/fakes/fake_files.h"
 
 namespace argus::store {
@@ -77,12 +79,24 @@ TEST(Manifest, RefusesWhatItDoesNotUnderstand) {
   EXPECT_TRUE(parse_manifest("argus-manifest 1\n" + structure + "generation 1\nsegment 0000000000000001.seg\n", error)) << error;
 }
 
-TEST(StoreDirectory, OnePerRoot) {
+TEST(StoreDirectory, OnePerRootUnderItsFormat) {
   const std::string a = store_directory("/c", "/w/a");
   EXPECT_EQ(a, store_directory("/c", "/w/a"));
   EXPECT_NE(a, store_directory("/c", "/w/b"));
-  EXPECT_EQ(a.substr(0, 3), "/c/");
-  EXPECT_EQ(a.size(), 3u + 16u);
+  EXPECT_EQ(a, "/c/" + format_name() + "/" + store_name("/w/a"));
+  EXPECT_EQ(store_name("/w/a").size(), 16u);
+}
+
+// Servers of two versions on one tree keep two stores, not one each rebuilds in turn.
+TEST(StoreDirectory, TheFormatNamesEveryVersionTheReaderChecks) {
+  EXPECT_EQ(format_name(), "f" + std::to_string(manifest_version) + "." + std::to_string(segment_version) + "." + std::to_string(core::structure_version));
+  EXPECT_TRUE(is_format_name(format_name()));
+  EXPECT_TRUE(is_format_name("f12.3.40"));
+  EXPECT_FALSE(is_format_name("f1.1"));
+  EXPECT_FALSE(is_format_name("f1..1"));
+  EXPECT_FALSE(is_format_name("f1.1.1x"));
+  EXPECT_FALSE(is_format_name("g1.1.1"));
+  EXPECT_FALSE(is_format_name("0123456789abcdef"));
 }
 
 TEST(Store, AnAbsentStoreIsEmpty) {

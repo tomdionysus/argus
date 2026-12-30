@@ -41,60 +41,76 @@ std::uint64_t bytes_under(port::Files& files, const std::string& directory) {
 
 GcReport collect_garbage(port::Files& files, const std::string& cache, const GcRequest& request, std::chrono::milliseconds deadline) {
   GcReport report;
+  // Where stores live: the flat layout 0.1.0 wrote, then each format's directory in name order.
+  std::vector<std::string> parents{cache};
+  {
+    std::vector<std::string> formats;
+    for (const auto& entry : files.list(cache)) {
+      if (entry.directory && is_format_name(entry.name)) formats.push_back(entry.name);
+    }
+    std::sort(formats.begin(), formats.end());
+    for (const auto& format : formats) parents.push_back(cache + "/" + format);
+  }
+  const auto remove = [&](const std::string& directory, std::string root, std::string reason) {
+    const std::uint64_t bytes = bytes_under(files, directory);
+    files.remove(directory);
+    report.removed.push_back({directory, std::move(root), std::move(reason), bytes});
+  };
   if (!request.roots.empty()) {
     for (const auto& given : request.roots) {
       // The root a command run there would use: links resolved, then the nearest .git above.
       const std::string root = index::find_root(files, files.real_path(given).value_or(given));
-      const std::string directory = store_directory(cache, root);
-      if (!files.stat(directory).directory) {
-        report.unknown.push_back(given);
-        continue;
+      const std::string name = store_name(root);
+      bool found = false;
+      for (const auto& parent : parents) {
+        const std::string directory = parent + "/" + name;
+        if (!files.stat(directory).directory) continue;
+        found = true;
+        const auto lock = files.lock(directory + "/lock", deadline);
+        if (!lock) {
+          report.busy.push_back(directory);
+          continue;
+        }
+        remove(directory, root, "forgotten on request");
       }
+      if (!found) report.unknown.push_back(given);
+    }
+    return report;
+  }
+  for (const auto& parent : parents) {
+    std::vector<std::string> names;
+    for (const auto& entry : files.list(parent)) {
+      if (entry.directory && is_store_name(entry.name)) names.push_back(entry.name);
+    }
+    std::sort(names.begin(), names.end());
+    for (const auto& name : names) {
+      const std::string directory = parent + "/" + name;
       const auto lock = files.lock(directory + "/lock", deadline);
       if (!lock) {
         report.busy.push_back(directory);
         continue;
       }
-      const std::uint64_t bytes = bytes_under(files, directory);
-      files.remove(directory);
-      report.removed.push_back({directory, root, "forgotten on request", bytes});
+      std::string root = files.read(directory + "/root", kMaxRoot + 1).value_or("");
+      if (!root.empty() && root.back() == '\n') root.pop_back();
+      std::string reason;
+      if (root.empty() || root.size() > kMaxRoot || root.find('\n') != std::string::npos || root.front() != '/') {
+        root.clear();
+        reason = "it names no root";
+      } else if (!files.stat(root).directory) {
+        reason = "its root is gone";
+      } else if (store_name(root) != name) {
+        reason = "it is not the store of " + root;
+      } else if (const auto used = parse_used(files.read(directory + "/used", 32).value_or(""))) {
+        if (request.now - *used > request.unused_for) reason = "unused for " + std::to_string((request.now - *used) / use_granularity) + " days";
+      } else {
+        files.write_atomic(directory + "/used", std::to_string(request.now) + "\n");
+      }
+      if (reason.empty()) {
+        ++report.kept;
+        continue;
+      }
+      remove(directory, std::move(root), std::move(reason));
     }
-    return report;
-  }
-  std::vector<std::string> names;
-  for (const auto& entry : files.list(cache)) {
-    if (entry.directory && is_store_name(entry.name)) names.push_back(entry.name);
-  }
-  std::sort(names.begin(), names.end());
-  for (const auto& name : names) {
-    const std::string directory = cache + "/" + name;
-    const auto lock = files.lock(directory + "/lock", deadline);
-    if (!lock) {
-      report.busy.push_back(directory);
-      continue;
-    }
-    std::string root = files.read(directory + "/root", kMaxRoot + 1).value_or("");
-    if (!root.empty() && root.back() == '\n') root.pop_back();
-    std::string reason;
-    if (root.empty() || root.size() > kMaxRoot || root.find('\n') != std::string::npos || root.front() != '/') {
-      root.clear();
-      reason = "it names no root";
-    } else if (!files.stat(root).directory) {
-      reason = "its root is gone";
-    } else if (store_directory(cache, root) != directory) {
-      reason = "it is not the store of " + root;
-    } else if (const auto used = parse_used(files.read(directory + "/used", 32).value_or(""))) {
-      if (request.now - *used > request.unused_for) reason = "unused for " + std::to_string((request.now - *used) / use_granularity) + " days";
-    } else {
-      files.write_atomic(directory + "/used", std::to_string(request.now) + "\n");
-    }
-    if (reason.empty()) {
-      ++report.kept;
-      continue;
-    }
-    const std::uint64_t bytes = bytes_under(files, directory);
-    files.remove(directory);
-    report.removed.push_back({directory, std::move(root), std::move(reason), bytes});
   }
   return report;
 }
