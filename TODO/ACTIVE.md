@@ -32,11 +32,11 @@ The state (2026-12-30, 16:00Z):
   epona's CLAUDE.md line 269. Tom's, outside the boundary:
   `~/.cache/basemind`, `~/.local/share/basemind`, `~/.cache/codescan`.
 
-Next, in order, once Tom answers:
-1. U1 (upgrades without trouble), if he wants it before the install; then
-   install for his sessions by the README's steps.
+Next, in order (Tom's answers, 2026-12-30):
+1. U1 (upgrades without trouble) and the `argus setup claude` verb (Q4),
+   cut as 0.1.1; then install it for every session here.
 2. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,
-   I7. Its questions Q1 to Q5 are Tom's.
+   then I7. Q1 and Q5 are still Tom's.
 3. Item 5's Linux run with `fuzz_project`; links between projects need
    design text first.
 
@@ -264,6 +264,12 @@ Questions for Tom, each with a recommendation:
 - **0.1.0 is cut as the code stands (2026-12-30, Tom).** Not published as
   a GitHub release, no binaries: the tag and branches are in the private
   repository only.
+- **Tom's answers on the plan (2026-12-30):** U1 before the install, as
+  0.1.1, then install for every session here; an `argus setup claude`
+  verb (Q4) that registers and allows in one step, with `--remove`; the
+  improvement plan before delta reads, the watcher and `history` (Q3);
+  `argus-bench` with the adoption gauge first (Q2). Q1 and Q5 stay open,
+  their recommendations standing until he says otherwise.
 - **Registration with `alwaysLoad` (2026-12-30, mine, from the Claude Code
   docs):** tool search defers MCP tools by default, so the README
   registers with `add-json` and `"alwaysLoad": true`; the allow rule is
@@ -601,8 +607,7 @@ Mine, within the plan (2026-12-29):
 
 ## Waiting on Tom
 
-- U1 before installing 0.1.0 for his sessions, or install now.
-- Q1 to Q5 of the improvement plan, and the go-ahead for it.
+- Q1 and Q5 of the improvement plan.
 - Removing `~/.cache/codescan/` (the old index) and basemind's
   `~/.cache/basemind`, `~/.local/share/basemind`: outside the boundary.
 
