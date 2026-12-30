@@ -6,16 +6,11 @@ The design is in `TODO/2026-12-29-design.md`. Tom asked for autonomous
 development towards an installable release (2026-12-29); questions go to him
 interactively.
 
-The state (2026-12-30, 18:40Z):
-- 0.1.3 is cut, pushed and installed (70ab951, 346 tests; record in
-  COMPLETED.md). Sessions keep their old MCP server until `/mcp`
-  reconnect or a new process.
-- Uncommitted on `develop` (347 of 347), waiting on Tom's word to commit
-  and tag: find's fallback counts the pieces the index drops, so a name
-  with a stop word or a too-short or too-long piece (`NoSuchThingAnywhere`)
-  finds nothing (`text::every_piece_a_term`, red
-  `FindWords.AFallbackCountsThePiecesTheIndexDrops`; design text written).
-  The LDC waits to hear which tag carries it, to tell Forest Quest.
+The state (2026-12-30, 20:50Z):
+- 0.1.5 is cut (record in COMPLETED.md, 358 tests): the wrong-answer
+  group, 43, 49, 40, 37, 33, Dagda's span fault, Dannan's 55 grouping.
+  Structure version 3, stores under `f1.1.3/`. 0.1.4 before it (349).
+  Tom confirmed the iteration cycle (Decisions).
 - Answered (Dannan, LDC accepted): a parser change does re-parse. The
   manifest records `core::structure_version`; another version rebuilds
   cold (`Store.AnotherStructureVersionIsBuiltAgain`), and
@@ -68,8 +63,18 @@ The state (2026-12-30, 18:40Z):
   is never one override, least of all a test's. 50 a bare
   `report_control_health();` inside Node::open is "left out as a call to
   another definition" when only one exists (likely the export macro, but
-  the "another" wording is wrong regardless: see 43). Still open: members
-  with a trailing DANNAN_GUARDED_BY named for the macro (104 of them).
+  the "another" wording is wrong regardless: see 43). Fixed in 0.1.4.
+  51 Ilmarinen: a gtest case by the name gtest prints (`Suite.Name`)
+  should resolve to TEST, TEST_F, TEST_P (with 38). 52 Forest Quest:
+  `show <file>` should give the file from its first line, cut to the
+  budget (with the owed missing-path refusal). 53 Dannan, Ilmarinen:
+  git-ignored helper scripts (build/*.sh) unreachable: an opt-in for named
+  ignored paths, or `show` of a path outside the set read once, unindexed
+  (theme (e)). `history` asked for again (Ilmarinen), still planned.
+  54 Forest Quest: a count of calls should say in one line when
+  git-ignored text may hold more (`build/ not indexed`). 0.1.4 retest:
+  stop-word miss closed (first call 0.78 s for the rebuild, warm 0.04 s);
+  37 and 52 unchanged, as expected.
 - Owed small items: `show path` of a missing file to refuse, exit 2;
   refs includes of a missing path matches system `<time.h>` by basename;
   Tenkai's "local" label for parameters and locals (13); the refresh line
@@ -93,8 +98,15 @@ The state (2026-12-30, 18:40Z):
   indexed, YAML with no outline; map budget fill, public-first symbols;
   counts of uses against lines (21, 27). Full texts are in this
   session's transcript of 30 Dec.
-- Working now: the wrong-answer group (Next, 0 (ii)), with the benchmark,
-  the call log and the process watch alongside (LDC, from Tom).
+- Working now: 0.1.6, the call log (LDC: "in the first tag you can"),
+  with the statusline guard and its red, then the benchmark. Design text
+  first: a bounded, rotated log in `~/.cache/argus` through a port, never
+  source text. Still open from the 0.1.4 retests: Dannan's
+  `gate_of(x).close()` (returned references, (b)); the missing-path
+  includes (owed); Dagda's `OrderedWaits::wait` 388 and 417 are on
+  `dannan::sched::ClassWaits`, outside the index, and are listed as
+  name-only when they should be "outside the index" (theme (c)); TS name
+  matches drawing in C++ calls (`Keeper.tend` lists forest.cpp, (c)).
 
 Next, in order:
 0. The LDC's order (2026-12-30), each a red first:
@@ -105,7 +117,7 @@ Next, in order:
    fixture's override), 43 and 50 ("left out as another's" with one
    definition), 40 (shell functions joined across files), 37 (k.tend
    missing from both lists), and 33 (a scoped miss answered by the bare
-   name). (iii) Call resolution (b) with the root argument (item 1), then
+   name). Done in 0.1.5. (iii) Call resolution (b) with the root argument (item 1), then
    the name-only rules (c) and the rest of 33 to 50. Also open from the
    LDC's first list: 4, 8, 9 (a function passed as a value is no caller;
    brief to count those uses apart) and 5 (brief's hint for many

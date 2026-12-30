@@ -3,6 +3,44 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.1.5: no answer wrong without a mark (2026-12-30)
+
+The LDC's group (ii), under the iteration cycle. 358 of 358.
+
+- A lambda annotated before its trailing return (`[&](..) REQUIRES(m) ->
+  T {`) no longer breaks the parse of the function around it: Dagda's
+  run_write ended 48 lines early, and every call after the lambda had no
+  caller (note_owed). Not a 0.1.4 regression. `]` is a declarator end, `->`
+  a continuation, `mutable` a qualifier.
+  `Lang.AnAnnotatedLambdaKeepsItsFunctionWhole`; structure version 3,
+  stores under `f1.1.3/`.
+- 43: a receiver takes its type only from definitions in its own language
+  family; Ilmarinen's TS `api` had taken a C++ test field's type and its
+  call was "another `whoami`'s". The same fault hid 37 (ForestGame.ts:201
+  `k.tend` was in neither caller list). `Refs.AReceiverTakesNoTypeFromAnotherLanguage`,
+  `ABareReceiverIsNoUnrelatedTypesField` (a guard, green at once),
+  `ACallbackParameterCallIsListed`.
+- 43, 50: with one definition of a name, uses ruled out are "something
+  else named `x`", not another definition's.
+  `Refs.AUseRuledOutWithOneDefinitionIsNotAnothers`; LeavesOutALibraryType
+  and AGlobalNameIsNoMember take the new wording.
+- 49: a callee through a base the index does not define is `through a
+  base:` and its overrides, never one override (Dagda's
+  CheckedContext::readiness). `Refs.ACalleeThroughAnUnindexedBaseIsMarked`.
+- 55 (Dannan): a name with several definitions has its resolved uses
+  grouped under the definition each resolves to, and is judged against up
+  to 128 definitions (was 32; `refs callers stop` over Dannan 0.39 s, the
+  commonest names under 0.2 s). `Refs.GroupsResolvedCallsByTheirDefinition`;
+  SaysWhenTheNameIsShared takes the title.
+- 40 (AthenaSIP): a shell function's scope is its file; a call is to its
+  own file's function or a sourced file's. `Refs.AShellCallIsItsOwnFilesOrASourcedFiles`.
+- 33: a scoped name whose scope is an indexed type without that member is a
+  miss naming the type's members, in refs, callees and brief, not the bare
+  name's uses. `Refs.AScopedMissNamesTheScopesMembers`, brief's
+  SaysWhenNothingIsNamed.
+- 56 (Dagda, a header declaration and its body as two definitions) was the
+  span fault; closed with it.
+
 ## 0.1.4: annotation macros, every piece counts (2026-12-30)
 
 The first group of the iteration cycle (Tom, 2026-12-30). 349 of 349.
