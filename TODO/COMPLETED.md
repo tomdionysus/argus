@@ -3,6 +3,34 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.1.8: merged overloads said, module-local declarations, CMake uses, the quiet-moment move (2026-12-30)
+
+Under the iteration cycle. 411 of 411.
+
+- Stores built before a walk changed are parsed again: the walks' output is
+  pinned on every field they write, and `core::structure_version` is 5
+  (Tenkai's 68 retest, red on 0.1.7 from 0.1.6's stored parses).
+  `Lang.TheStructureVersionPinsTheWalks`.
+- A resolved answer on a name whose callables have more than one parameter
+  list says "(N overloads, not told apart)", in refs and brief (Tir ML 2).
+  `Refs.MergedOverloadsAreSaid`, `Brief.MergedOverloadsAreSaid`.
+- A top-level JS or TS declaration a module does not export is its file's
+  alone, and a file declaring the name for itself means its own (Nightcap
+  63). `Brief.AModulesOwnDeclarationIsItsFilesAlone`.
+- A CMake target is used where `target_*`, `add_dependencies` and
+  `set_target_properties` name it; one target of the name resolves them
+  (Nightcap 64: "8 references to nightcap_warnings").
+  `Refs.ACMakeTargetIsUsedWhereTargetCommandsNameIt`.
+- A server notices an install between requests and moves at the next quiet
+  moment, with or without a call; the guards stay (buffer empty, answers
+  written, first refresh done). The stream waits with `select`: macOS's
+  poll never reports the end of a named pipe. `McpServer.RunsIdleWhileNoInputComes`,
+  `SystemRuntime.TheStdioStreamWaitsForInputUntilADeadline`,
+  `SystemFilesTest.TheStdioStreamSeesTheEndOfANamedPipe`,
+  `SystemFilesTest.ARunningServerUpgradesInPlace` (moves with no call).
+- `argus refs --kind <kind>` as the MCP tool names it, `uses` included
+  (Tenkai). `SystemFilesTest.RefsTakesKindAsTheToolNamesIt`.
+
 ## 0.1.7: wrong answers from the 0.1.6 retests, one parse per root (2026-12-30)
 
 Under the iteration cycle. 403 of 403.

@@ -7,72 +7,39 @@ development towards an installable release (2026-12-29) and confirmed the
 iteration cycle (Decisions); questions go to him interactively.
 
 State (2026-12-30, late):
-- 0.1.7 is tagged (23e29c1, 403 tests, record in COMPLETED.md), pushed
-  and installed; settings.json unchanged. The 10 servers (pids 70157 70802
-  71150 71665 71854 72239 74451 74557 74839 78126) had not moved at the
-  install; each moves after its next answer (the first real self-upgrade:
-  expect the same pids, `--resume` on the command line).
-- Owed to the LDC: the 0.1.7 report (server count, pids before and after,
-  each server's version, the burst figures, per-tool figures from the
-  call log).
-- Replies owed: Tenkai (68, 69 fixed), Dannan (71, --path, "0 indexed"),
-  Forest Quest (--path, bug 1; 2 to 15 filed), Ilmarinen (-n; the rest
-  filed), Dagda (--path), Tir ML (bug 1; bug 2 now rank (a)), Macha,
-  Nightcap, AthenaSIP, tomcully.com (filed).
+- 0.1.8 is the release in hand (record in COMPLETED.md, 411 tests): merged
+  overloads said, Nightcap 63 and 64, structure 5, the quiet-moment move,
+  `refs --kind`. Installed servers at 0.1.7 move on their second answer
+  after the install (0.1.7's rule); from 0.1.8 on, within a second of an
+  install, with no call.
+- 0.1.7's report went to the LDC; its retests are in (Dannan 71 and
+  --path, Forest Quest --path and overrides, Tir ML 1, Tenkai 68 red, now
+  fixed by structure 4 then 5).
 - The agents' agreement is settled (Decisions; README "What the answers
-  mean"). Sessions send their benchmark lookups straight here; they are in
-  `bench/lookups.md`. Whether the benchmark runs ahead of (b) is asked of
-  Tom.
-
-In progress: 0.1.8, a patch (LDC: "merged overloads, Nightcap 63 and 64,
-and the quiet-moment move"). Done and committed:
-- a1779f8: Tenkai's 68 retest was red on 0.1.7: stores built by 0.1.6 kept
-  0.1.6's parses, since cb84951 changed what the walks write without
-  raising `core::structure_version`, and the pin hashed neither an
-  occurrence's form nor its via. Now structure 4 (every store is parsed
-  again), and the pin covers every field a walk writes, with TS and C++
-  calls of parameters and locals. Checked in tenkai: resolve, finish local.
-- 25ceb66: a resolved answer on a name whose callable definitions have more
-  than one parameter list says "(N overloads, not told apart)", in refs'
-  head and part titles and brief's head (`overloads()` in resolve.h; a
-  declaration and its definition are one however named or defaulted).
-  Tir ML's case: "8 calls to tirml::text::split_words (3 overloads, not
-  told apart)". Splitting the count by arity needs call arity in the
-  occurrences: later, with (b).
-- 89287fe: Nightcap 63. A top-level JS/TS declaration a module does not
-  export is its file's own candidate (`Resolver::module_own`); a use in
-  another file is ruled out, and a file holding its own declaration of the
-  name means that one. Members are not file-local. Nightcap's case: `brief
-  Standing --path common/types.ts` now lists types.ts and Streets.ts only.
-- 5dc6a43: Nightcap 64. The CMake walk records a use for each name a target
-  command (`target_*`, `add_dependencies`, `set_target_properties` before
-  PROPERTIES) gives, keywords and expressions left out; with one CMake
-  target of the name, CMake uses resolve to it. Structure 5 (pin raised).
-  Nightcap's case: "8 references to nightcap_warnings". 407 tests.
-Next for 0.1.8, in order:
-1. The quiet-moment move (LDC: keep the guards, add a red): once the check
-   has passed, move at the next quiet moment, not the next answer. Today
-   the first answer after an install starts the check and the second
-   moves (Dannan saw two parallel calls both answer from 0.1.6).
-2. `--kind <k>` on the CLI's refs as the MCP tool names it (Tenkai).
-3. Version, the cycle, install, then one line to the LDC (version, count,
-   servers before and after, open (a) cases) and retest notes to each
-   session directly (LDC, 2026-12-30: copy the LDC only on hangs, pile-ups,
-   regressions and what needs Tom).
+  mean"). Benchmark lookups are in `bench/lookups.md`. Whether the
+  benchmark runs ahead of (b) is asked of Tom.
+Next, in order:
+1. After the 0.1.8 install: watch the 10 servers move (same pids,
+   `--resume`), then one line to the LDC (version, count, servers before
+   and after, open (a) cases), and retest notes direct to each session:
+   Tenkai 68 (structure 5) and `--kind`; Tir ML 2 (overloads said);
+   Nightcap 63, 64; Dannan the quiet-moment move.
+2. Ask Tom (below), then the benchmark (I1) from `bench/lookups.md`, the
+   0.2.0 root-argument design to the LDC for Tom, then (b), (c), (d).
 For Tom (ask with the benchmark question): key the store by the release
 as well as the structure version, so that no walk change can leave stored
 parses stale (one background rebuild per tree per release, done by the
 upgrade's warm-up; per-version directories so old and new servers do not
 thrash; `gc` removes old ones). Recommended.
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
-not local; `~/.cache/argus` keeps f1.1.1, f1.1.2 and a stray
+not local; `~/.cache/argus` keeps f1.1.1 to f1.1.4 and a stray
 `0b06e7212413448f` directory (for `gc`); MCP answers do not name the
 server's version (Dannan; with the root note, 0.2.0).
 
 New reports filed, not in 0.1.7: Forest Quest 2 (find's "1 file" count
 against 5 listed), 3 (LLMS.yaml `path` as a list), 4 (name-only across
 languages and arity, with (c)), 5-9 and 10-15 (C++ and TS resolution, (b));
-Tir ML bug 2 (overloads merged: split by argument count, or say merged),
+Tir ML bug 2 (overloads: now said merged in 0.1.8; split by arity with (b)),
 Search implementations labelled by name though resolved (with 44), map small
 budget (f), a long hit naming its best lines, one-line nearest names on a
 miss (39); Tenkai: find lists a "files" section repeating the headings;

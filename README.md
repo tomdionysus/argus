@@ -10,7 +10,7 @@ date before the answer is given.
 It serves its tools over MCP on stdio, which any agent host can register, and
 the same verbs on the command line, which any agent with a shell can run.
 
-Status: 0.1.7, for macOS and Linux. It serves `map`,
+Status: 0.1.8, for macOS and Linux. It serves `map`,
 `find`, `show`, `brief`, `refs` and `grep`; `history` is not built yet.
 
 ## Install it and use it with Claude Code
