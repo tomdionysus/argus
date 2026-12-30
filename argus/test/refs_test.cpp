@@ -275,6 +275,23 @@ TEST(Refs, ListsWhatIncludesAFile) {
   EXPECT_EQ(out.text, "no file includes or imports net/none.h; it is not in the index\n");
 }
 
+// A path the index does not hold resolves nothing: `#include <time.h>` is the system's header,
+// not a missing `sched/time.h` (71, Dannan). An include written as exactly that path is listed,
+// as written and not as resolved, so `refs includes vector` still answers.
+TEST(Refs, NothingResolvesToAPathNotInTheIndex) {
+  World w;
+  w.files.put(kRoot + "/sched/pacing.cpp", "#include <time.h>\n#include <vector>\nint pace();\n");
+  auto out = w.run({.target = "sched/time.h", .kind = RefsKind::includes});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 0u) << out.text;
+  EXPECT_EQ(out.text, "no file includes or imports sched/time.h; it is not in the index\n");
+  out = w.run({.target = "vector", .kind = RefsKind::includes});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 file includes or imports vector as written; it is not in the index\n"
+            "sched/pacing.cpp:2  vector\n");
+}
+
 // Each language looks for what it includes or imports its own way: beside the file, then from the
 // directories above it. What a build or a package manager would add is not guessed at.
 TEST(Refs, ResolvesIncludesByPath) {

@@ -319,6 +319,8 @@ RefsOutcome includes(const store::Snapshot& snapshot, const RefsRequest& request
     std::string_view written;
   };
   std::vector<Hit> hits;
+  // A path the index does not hold is no file a search path leads to: only what is written as it.
+  const bool held = snapshot.find(request.target) != nullptr;
   const auto live = snapshot.live_by_index();
   for (std::size_t s = 0; s < snapshot.segments().size(); ++s) {
     const store::SegmentReader& reader = snapshot.segments()[s];
@@ -327,13 +329,13 @@ RefsOutcome includes(const store::Snapshot& snapshot, const RefsRequest& request
       if (r.kind != core::RelationKind::include && r.kind != core::RelationKind::import) continue;
       const Located* file = r.file < live[s].size() ? live[s][r.file] : nullptr;
       if (file == nullptr || !passes(request.paths, file->record.path)) continue;
-      if (include_resolves(file->record.language, file->record.path, r.kind, r.target, request.target)) {
+      if (held ? include_resolves(file->record.language, file->record.path, r.kind, r.target, request.target) : r.target == request.target) {
         hits.push_back({core::origin(file->record.path), file->record.path, r.line, r.target});
       }
     }
   }
   if (hits.empty()) {
-    out.text = "no file includes or imports " + request.target + (snapshot.find(request.target) == nullptr ? "; it is not in the index" : "") + "\n";
+    out.text = "no file includes or imports " + request.target + (held ? "" : "; it is not in the index") + "\n";
     return out;
   }
   std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return std::tie(a.origin, a.path, a.line) < std::tie(b.origin, b.path, b.line); });
@@ -349,7 +351,8 @@ RefsOutcome includes(const store::Snapshot& snapshot, const RefsRequest& request
     answer.line(place + std::string(width - place.size() + 2, ' ') + core::clip(hit.written, max_shown_line, " ..."), 1, hit.origin);
     ++out.hits;
   }
-  out.text = plural(files, "file includes or imports ", "files include or import ") + request.target + ", resolved by path\n" + answer.finish("a path");
+  out.text = plural(files, "file includes or imports ", "files include or import ") + request.target +
+             (held ? ", resolved by path\n" : " as written; it is not in the index\n") + answer.finish("a path");
   return out;
 }
 
