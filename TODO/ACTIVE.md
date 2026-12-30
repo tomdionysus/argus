@@ -14,22 +14,49 @@ State (2026-12-30, 21:30Z):
 - Process figures at 0.1.5: 10 `argus mcp`, one per session, 0 children,
   RSS 7-98 MB, statusline 0.02 s, warm find 0.10 s.
 
-In progress: 0.1.6, a patch tag, in this order. Each one starts with its
-design text, then its red.
-1. The call log (LDC: "in the first tag you can"). A bounded, rotated log
-   in `~/.cache/argus`, written through a port. Each line gives time,
-   session, tool, arguments, ms, bytes and exit, and says whether the
-   answer was empty, a fallback or name-only. It never holds source
-   text. Per-tool figures go with each tag.
-   CLI verbs write to it as MCP calls do, each line marked cli or mcp
-   with its root, and the statusline's count reads it (Dannan: sessions
-   in worktrees use the CLI by the LDC's ruling and show as "not using
-   Argus"; the root argument, next, lets them use MCP there).
-2. The statusline guard and its red: the statusline exits within its
-   deadline and never runs twice at once for one session.
-3. The benchmark (I1): about 20 real lookups against grep plus Read,
-   giving time, bytes and tokens, and whether each was right. It goes with
-   every tag, together with the process watch.
+In progress: 0.1.6, a patch tag. The design text is written and committed
+(design: "The call log", "The status line's guard", and the `\|` note
+under "Regular expressions"). No code or tests yet. Steps, each red first:
+1. `port::Files::append(path, bytes)`: one O_APPEND write, creating the
+   file with mode 0600. Real adapter in `system/system_files`, fake in
+   `test/fakes/fake_files`, a system test.
+2. `argus/mcp/call_log.{h,cpp}`: `CallEntry` (wall, session, via, root,
+   tool, ms, bytes, exit, marks, arguments JSON); `format_call`, with tabs
+   and newlines in the fields replaced by `?`, strings cut at 200 bytes and
+   the line at 2,048; the date from `local_day`. `CallLog(files, clock,
+   calls_dir)::record(entry)` writes the `argus-calls 1` header on a new
+   file and skips writing past 8 MiB; on a new day it prunes files more
+   than 7 days old; it never throws. `count_calls(files, dir, session,
+   root, day)` reads the day's file and counts lines by session and by a
+   root under the project. New `argus/test/call_log_test.cpp`.
+3. Marks: `FindOutcome` gets `fallback` (prefix or close tier);
+   `RefsOutcome` and `BriefOutcome` get `name_only` (counts[2] and c[2]);
+   `GrepOutcome` gets `fallback` (step 6). `ToolResult` carries
+   marks, not sent on the wire; `Tools::call` fills them (empty from the
+   outcome counts, stale from `indexed->stale`). Tests in
+   `mcp_tools_test.cpp`.
+4. The root, `tools/argus.cpp`: `mcp_command` times each call
+   (`clock.steady`) and records it after the answer has gone; each CLI
+   query verb fills a `CallEntry`, which main records with via `cli` and
+   its words as a JSON array. The session comes from
+   `CLAUDE_CODE_SESSION_ID`; the MCP server and Bash children both have it.
+5. The status line: `parse_status_context` reads `session_id`. Its counts
+   come from `count_calls` when it has one, and otherwise from the
+   `sessions/` record. The guard: a watchdog thread in the root, with a
+   1 s deadline, prints "argus: status line timed out" and exits 0; a
+   lock `calls/statusline-<session>.lock` taken with a 0 deadline, and
+   "argus: status line busy" when it is held. A system test runs the built
+   binary (add `ARGUS_BINARY` to the test target) on a FIFO stdin that never
+   closes, with HOME set to the temporary directory, and requires an exit
+   within 2.5 s.
+6. grep's `\|` fallback in `query::grep`, marked in the answer, with a
+   test in `grep_test.cpp`; then 62 `-l` if it is small.
+7. README: the status line paragraph, the call log, and grep's `\|`. Then
+   the figures, version 0.1.6, the cycle, and the LDC report with per-tool
+   figures from the log.
+Then the benchmark (I1): about 20 real lookups against grep plus Read,
+giving time, bytes and tokens, and whether each was right. It goes with
+every tag, together with the process watch.
 Small items that may ride along: after an upgrade `argus index` says "0
 indexed" when an earlier query has already rebuilt the store, and should
 say so (Dannan). A callee whose own type is unindexed reads "through a
@@ -39,6 +66,9 @@ base:" although the definition listed is an override; it should read
 (GNU grep's `\|`, typed by every session). Tom's ruling (Decisions): the
 pattern is tried as written; if nothing matches and it holds `\|`, it is
 tried again with `\|` as alternation, and the answer says so.
+62 (AthenaSIP): `grep -l` (files only, each with its count of matching
+lines) for "which files mention X" in a few tokens; today `-l` is refused.
+Small, with 61 if it fits.
 
 Next, in order:
 1. The root argument on every tool and verb (Tom: "Both"; then a
@@ -310,6 +340,17 @@ Questions for Tom, each with a recommendation:
   benchmark, call-log and process figures once they exist), and straight on
   to the next group. A minor version (new features such as the root
   argument) goes to Tom first. Regressions in an installed tag go first.
+
+- **The call log's shape (2026-12-30, mine, within the LDC's ask):**
+  - One TSV file per local day under `~/.cache/argus/calls/`, capped at
+    8 MiB, kept seven days. Plain appends and no lock, so a busy session
+    never waits on the log.
+  - Lines are keyed by `CLAUDE_CODE_SESSION_ID`, which the MCP server, the
+    command line run by Bash and the status line's input all carry. That
+    is surer than the parent-process match the `sessions/` records use.
+  - The arguments are logged, cut at 200 bytes; the answer never is.
+  - The status line counts from this log, so that CLI use in a worktree is
+    seen (Dannan).
 
 - **grep's `\|` falls back on an empty answer (2026-12-30, Tom, "Fallback
   on empty"):** a pattern is matched as written, `\|` a literal bar; when
