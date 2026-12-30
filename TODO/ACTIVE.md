@@ -4,167 +4,57 @@
 
 The design is in `TODO/2026-12-29-design.md`. Tom asked for autonomous
 development towards an installable release (2026-12-29); questions go to him
-interactively. Nothing is committed: Tom has not asked.
+interactively.
 
-Steps 1 to 4 are done (`COMPLETED.md`); the other languages' walks (step 7)
-came with step 4. Step 5 (MCP) and the status line are built on macOS and
-have served Tom's Argus session since 2026-12-30. Of Tom's order of
-2026-12-30 ("Next, in order" below), items 1 to 3 are done on macOS and
-Linux: `refs` that can be trusted, ranking before the cut, and `brief`
-(269 tests; structure version 3, segment version 7); their records are in
-`COMPLETED.md`.
+The state (2026-12-30, 15:10Z):
+- Renamed from CodeScan to Argus (Tom, 2026-12-30): folder
+  `~/devroot/argus`, namespace `argus::`, binary `argus`, macros `ARGUS_`,
+  index under `~/.cache/argus/`. Backup of the tree before the rename:
+  `~/.claude/backups/codescan-pre-argus-rename-2026-12-30.tgz`. The segment
+  magic is the eight bytes `ARGUSIDX`.
+- The index format is flat (Tom: "we only need the current version"):
+  manifest, segment and structure versions are all 1 again.
+- 306 of 306 on macOS after both. Linux (corvus-jupiter, before the rename):
+  294 of 294 and `fuzz_store` 23.4 million runs in 601 s, no crash; claim
+  released.
+- On GitHub, private: `tomdionysus/argus`, `main` and `develop` at the
+  first commit `25c013d`. `CLAUDE.md` is not in it: Tom's global gitignore
+  leaves it out.
+- Argus is not installed anywhere (Tom: uninstall the test copy, reinstall
+  clean under the new name). Removed: the user MCP registration, the
+  binary in `~/.claude/bin`, the two slash commands, this project's status
+  line.
+- basemind's removal from the Mac (Tom), worked with the LDC session: the
+  LDC has done `~/.claude/settings.json`, the no-grep hook (moved to
+  `~/.claude/hooks/retired-2026-12-30/`), no-reread.py, CLAUDE-STYLE-2026.md
+  and the memory files. Mine, when the LDC gives the time: `claude plugin
+  uninstall basemind@basemind`, remove the marketplace, delete
+  `~/.claude/bin/basemind` and the plugin folders, stop the 13 `basemind
+  serve` processes and the `comms daemon`; then strip the basemind block
+  from the 38 untracked `CLAUDE.local.md` files, delete the 196 untracked
+  `basemind.toml` files (list in
+  `~/.claude/backups/basemind-removal-2026-12-30/`, with copies), drop the
+  basemind permissions in macha's and toms' `.claude/settings.local.json`.
+  No tracked file in any repository is changed (24 committed
+  `basemind.toml`, the `.gitignore` lines, epona's CLAUDE.md line 269:
+  each project's own session, if Tom wants). Tom's (outside the
+  boundary): `~/.cache/basemind`, `~/.local/share/basemind`,
+  `~/.cache/codescan`.
 
-In hand, in order:
-1. Item 4 below (concept search), built on macOS, 294 of 294, not yet on
-   Linux or installed. Increments 1 to 3 (terms, segment version 8, the
-   indexer's documents) and increment 4 (the query: `FindRequest::about`,
-   BM25 with the share of words held and the 3/10 floor, the name's
-   fallback for a bare name, the listing by kind or path; `--about` on
-   the command line, `about` in MCP; the README) are written; 8
-   `FindWords.*` tests, seen failing against a stubbed query, and the
-   McpTools tests extended. Measured on Boost's headers (this Mac, 16333
-   files): the cold index 20.1 s (20.8 s at version 7); the segment
-   195.2 MB against 180.5 MB at version 7 (+8.2%); by-words queries
-   0.28 s to 0.33 s warm, the same as by name, so the refresh is nearly
-   all of it. The cold peak resident set is 3.37 GB; the same build with
-   the term counting switched off peaks at 2.92 GB (16.2 s, segment
-   182.7 MB), so the terms cost 0.45 GB and most of the rise from the
-   1.9 GB measured earlier came before version 8 (the uses' forms and
-   vias, not measured apart). It belongs to the follow-up on bounding a
-   cold build's memory.
-   Now: the Linux run on corvus-jupiter (1 core claimed until 16:24Z,
-   background task `bf0igfy7l`, started 14:26Z): a fresh `build/release`
-   configured with g++, build, tests, then `fuzz_store` 600 s over
-   `build-ci/fuzz/corpus/store`. When it ends or fails: record it and
-   release the claim. Then reinstall and say so.
-2. Item 5, the LLMS.yaml tier (design: "map of a project"; decision
-   "The project tier is read when `map` answers"), green on macOS, 306 of
-   306: `argus/lang/project.{h,cpp}` (`read_project` with yaml-cpp,
-   its exceptions caught), the map side in `query/map.cpp` (project line,
-   components block, `[Name]` marks, a component directory's line, one
-   line for a file that does not parse), 6 `Project.*` and 6 new `Map.*`
-   tests seen failing first, `argus/fuzz/fuzz_project.cpp`, the
-   README's paragraph, and Argus's own `LLMS.yaml` (schema v1, 11
-   components; its fields and words checked against
-   `/Users/tom/devroot/LLMS.yaml/schema/v1.yaml` by hand, the checker's
-   Python packages are not installed here). Read against every LLMS.yaml
-   in devroot (41): all parse but Dannan's, which is not valid YAML (line
-   90, `illegal map value`; a finding for Dannan, not mended from here).
-   Lugh's map: 0.56 s, the components take part of the budget and the
-   tree keeps its top level. Next: the new tests and `fuzz_project` 600 s
-   on Linux (the jupiter run's sync predates them). Links between
-   projects ("find Session in Dannan") come after, and need their own
-   design text.
-   After a compaction or restart: `claims_list` first.
-   corvus-saturn went down at 13:44Z as an incremental build of mine
-   started there at `-j1`, nice 19; whether the build had a part is not
-   known.
+In hand, in Tom's order:
+1. The basemind removal above.
+2. The README to show plainly how to install and use Argus with Claude
+   Code; then cut 0.1.0 as the code stands (merge to `main`, annotated tag
+   `0.1.0`, pushed to the private repository).
+3. A plan for making Argus the obvious and preferred tool in Claude Code,
+   without hooks (I8 below; the Claude Code guide agent was asked for the
+   documented facts: server instructions, deferred tools, permissions,
+   subagents).
+4. Rationalise the whole plan, improvements included, then stop.
 
-Tom asked for an improvement plan after the second trial (2026-12-30):
-it is "Improvement plan after the second trial" below, a plan only, with
-three questions for him (Q1 to Q3). Nothing in it is started.
-
-Tom asked (2026-12-30) for a comparison with basemind 0.26.0, then
-dropped the measuring ("we've seen enough"): the report was given from
-its own description (`~/.claude/plugins/marketplaces/basemind/llms.txt`,
-`basemind code --help`) and Argus's measurements; basemind was never
-timed. Left in `build/scratch/bmcmp/` (694 MB): copies of this tree and
-Dannan's, to delete when Tom says. A trap, should basemind be run again:
-with `XDG_CACHE_HOME` set its wrapper cannot find its binary and calls
-itself without end (4656 processes from one `basemind scan`, stopped by
-killing that command's own process tree).
-
-Nobody else waits on Tom. His for the release:
-the routing block in `CLAUDE.local.md` and his no-grep hook, which still
-name basemind.
-
-Tom asked (2026-12-30) for commands to run by hand at Claude Code's prompt,
-to create an index and to use it; his answers the same day (Decisions):
-- `argus index` is a verb, and the README has "By hand, in Claude Code".
-- The binary is installed at `~/.claude/bin/argus`, which is on his
-  `PATH` (`cmake --install build/release --prefix ~/.claude`; it puts down
-  that one file). Reinstall it only where the tests pass, and say so. Last
-  installed at 269 of 269 (macOS), with items 2 and 3 (`brief`), structure
-  version 3.
-- This project's MCP registration (local scope) and status line
-  (`.claude/settings.local.json`) name the installed copy; both take
-  effect at the next session start. This session's server is still the old
-  process from the build tree.
-- Slash commands, his and outside the repository:
-  `~/.claude/commands/argus-index.md` (`/argus-index`) and
-  `~/.claude/commands/argus.md` (`/argus <verb> [arguments]`), each
-  running the installed binary. Not yet tried by Tom; a new session loads
-  them.
-
-Tom switched his no-grep hook off for this one session
-(2026-12-30): `~/.claude/hooks/no-grep.exempt` holds the session's id, and
-the hook passes a session listed there; its message still names basemind.
-
-Tom's trial (2026-12-30): about 25 calls made as if planning a change, each
-answer checked against the source. `find`, `show`, `grep`, `map` of a file,
-`refs includes` and `refs implementations` were right and short. Tom: it
-"needs to be better than find, show, grep and map". The findings, worst
-first:
-
-1. `refs uses|callers` with a scoped target narrows the heading, not the
-   hits: `SessionLog::count callers` gave 22, of which 5 are that method's
-   (`tools/argus.cpp:582` and four in `usage_test.cpp`); the rest are
-   `std::set::count`, `duration::count` and `Arguments::count`.
-   `Indexer::refresh callers` under `tools/` gave 9, of which 1
-   (`indexer.refresh`, line 103) is the method's and 8 call the free
-   `refresh(world, ...)`.
-2. `refs callees` names the first definition with the name, often the wrong
-   one: in `mcp_command`, `call` went to `OccurrenceRole::call` (it is
-   `Tools::call`), `reset` to a tree-sitter scanner's (it is
-   `std::optional::reset`), `empty` to `SegmentWriter::empty`.
-3. The budget cuts in path order: `refs refresh callers` showed 27 test hits
-   and dropped the one in `mcp_command`.
-4. `map` of the root spends most of its answer on `third_party/`, the same
-   four names eight times, and ends "281 more not shown" with every
-   directory listed.
-5. `find` needs a name: no way to list every class under a path.
-
-Next, in order, each test first (Tom's order, 2026-12-30; Decisions):
-
-1. **`refs` that can be trusted** (step 8, findings 1 and 2): done on
-   macOS and Linux (`COMPLETED.md`); its rules are under Decisions.
-2. **Ranking before the cut**: done, on macOS and Linux at 260 of 260;
-   the record is in `COMPLETED.md`.
-3. **`brief`, the seventh tool**: done, on macOS and Linux at 269 of
-   269; the record is in `COMPLETED.md`.
-4. **Concept search** (step 12): the term index and BM25 in `find`.
-   Finding 5 (a kind under a path without a name) goes with it.
-   The design text is written (2026-12-30, mine): "find, by words" in the
-   design, and the store's term index. Nothing else is written. The
-   increments, each with its tests first:
-   1. `argus/text/terms.h`: the words of a text made into terms (the
-      splitting, the stop words, the stemmer), domain code like
-      `text::trigrams`.
-   2. Segment version 8: sections 11 (terms: offset, length, run offset,
-      count), 12 (runs: varint document delta, varint weighted count) and
-      13 (a u32 length for each document); `SegmentWriter::add_file`
-      takes the file's term counts (term, definition index in the file or
-      -1, count); the reader gives a term's postings and a document's
-      length, and each file's counts back for `store::merge`;
-      `fuzz_store` reads the runs.
-   3. The indexer: a function from a file's bytes, path and symbols to its
-      term counts (lines to the innermost definition that is not a
-      namespace, the doc span at 3, names at 8, scopes at 2), called in
-      `Indexer::examine` for a file whose text is indexed and parsed or
-      has no grammar.
-   4. The query: `FindRequest::about`, the name's fallback, the listing
-      without a name, BM25 with the 3/10 floor; `--about` on the command
-      line, `about` in MCP; the README. Then time and size on Boost
-      against segment version 7, recorded here.
-5. **The LLMS.yaml tier**: in hand, item 2 of "In hand" above.
-
-The Linux run covers, in one run, the structure version, MCP, the status
-line (`/proc` ancestors) and the new refs, with `fuzz_json` 600 s: `-j1`,
-nice 19, the content rsync (`rsync -rlpD --checksum --delete --exclude
-build/ --exclude build-ci/ --exclude .git/ ./ root@HOST:/root/argus/`;
-`rsync -a` keeps the Mac's mtimes and left ninja a stale object once). The
-fuzz build is `build-ci/fuzz` (clang, `-DARGUS_BUILD_FUZZING=ON`),
-corpora in `build-ci/fuzz/corpus/`.
+Not started, waiting on Tom: the improvement plan's Q1 to Q3 and its
+go-ahead. Item 5 (the LLMS.yaml tier) still needs its Linux run with
+`fuzz_project`; links between projects need design text first.
 
 ## Improvement plan after the second trial (2026-12-30; a plan only, nothing started, the order is Tom's to confirm)
 
@@ -304,6 +194,16 @@ Questions for Tom, each with a recommendation:
 - Argus reads. It writes nothing into a repository it indexes.
 
 ## Decisions
+
+- **The project is Argus (2026-12-30, Tom):** renamed from CodeScan, the
+  folder included; the banner is "Argus - The Code Map".
+- **One index format version (2026-12-30, Tom):** only the current
+  version is read; manifest, segment and structure versions restart at 1
+  under the new name. A change to what is indexed still raises them.
+- **The repository is private on GitHub (2026-12-30, Tom):**
+  `tomdionysus/argus`; `main` and `develop` are pushed there.
+- **basemind is removed from the Mac (2026-12-30, Tom)**, worked with the
+  LDC session; the no-grep hook is retired with it.
 
 - **The project tier is read when `map` answers, not stored (2026-12-30,
   mine):** the design's store had held "the LLMS.yaml as read"; reading

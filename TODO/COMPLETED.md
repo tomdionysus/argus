@@ -628,3 +628,25 @@ Linux passed with step 3.
   `fuzz/fuzz_store`.
 - `query/status` and `argus status`: on this repository, 203 files in
   0.7 s cold and 38 ms with nothing changed.
+
+## Concept search (Tom's item 4), done 2026-12-30
+
+`find --about <words>` (MCP `about`): terms from every text file's bytes
+(`argus/text/terms.h`: splitting, stop words, a light stemmer), three
+segment sections (terms, runs, lengths), BM25 over definitions and the
+file text outside them (names 8, doc spans 3, scopes 2, the rest 1), the
+share of words held, weak hits under 3/10 of the best counted and not
+listed; a bare name that finds nothing falls through to words; `find
+--kind` or `--path` with no name lists. 8 `FindWords.*` tests, seen failing
+first. Boost's headers (16,333 files): cold index 20.1 s, segment 195.2 MB
+(+8.2%), cold peak 3.37 GB (terms 0.45 GB of it), by-words queries 0.28 to
+0.33 s warm. Gate: macOS 294 of 294; Linux (corvus-jupiter, g++) 294 of
+294, `fuzz_store` 23,363,325 runs in 601 s, no crash.
+
+## The rename to Argus and a flat index format, done 2026-12-30
+
+Tom's: CodeScan became Argus (folder, namespace, binary, macros, cache
+directory), and the format keeps only its current version: manifest,
+segment and structure versions reset to 1. The segment magic, eight bytes,
+is `ARGUSIDX` (the plain rename gave five and broke every segment read,
+caught by 30 failing tests). Gate: macOS 306 of 306.

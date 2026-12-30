@@ -10,14 +10,81 @@ date before the answer is given.
 It serves its tools over MCP on stdio, which any agent host can register, and
 the same verbs on the command line, which any agent with a shell can run.
 
-Status: in development, towards 0.1.0. What works today is `argus --version`;
-`argus index` (also `argus status`), which builds the index of the
-repository it runs in, or brings it up to date, and says what it holds (files
-by kind and language, definitions, uses of names) and what was left out; the
-verbs below, from the command line; and
-`argus mcp`, which serves `map`, `find`, `show`, `brief`, `refs` and
-`grep` as MCP tools; and `argus statusline`, a status line for Claude Code. `history`
-is not built yet.
+Status: 0.1.0, the first release, for macOS and Linux. It serves `map`,
+`find`, `show`, `brief`, `refs` and `grep`; `history` is not built yet.
+
+## Install it and use it with Claude Code
+
+1. Install the build tools and the two libraries (GoogleTest only for the
+   tests):
+
+   ```
+   sudo port install cmake ninja yaml-cpp gtest                      # macOS, MacPorts
+   brew install cmake ninja yaml-cpp googletest                      # macOS, Homebrew
+   sudo apt install g++ cmake ninja-build libyaml-cpp-dev libgtest-dev  # Debian, Ubuntu
+   ```
+
+2. Build it and install the one binary into a directory on your `PATH`
+   (here `~/.local/bin`):
+
+   ```
+   git clone https://github.com/tomdionysus/argus.git
+   cd argus
+   cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
+   cmake --build build/release
+   cmake --install build/release --prefix ~/.local
+   argus --version
+   ```
+
+   With MacPorts add `-DCMAKE_PREFIX_PATH=/opt/local` to the first
+   `cmake`.
+
+3. Register it with Claude Code once, for every project:
+
+   ```
+   claude mcp add --scope user argus -- argus mcp
+   ```
+
+   If `argus` is not on the `PATH` Claude Code starts servers with, give
+   its full path (`-- ~/.local/bin/argus mcp`).
+
+4. Let its tools run without a permission prompt each time. They only read.
+   In `~/.claude/settings.json`:
+
+   ```
+   { "permissions": { "allow": ["mcp__argus"] } }
+   ```
+
+5. Start a new Claude Code session in any project. `/mcp` lists `argus`
+   as connected. `claude mcp list` from a shell shows the same.
+
+There is nothing else to run. The first call in a project builds its index,
+under a second for a few hundred files and about 20 s for 16,000, and
+every later call brings it up to date before it answers. The index lives in
+`~/.cache/argus/`, never in the repository. Claude then has six tools:
+
+| Tool | Asks | Instead of |
+|---|---|---|
+| `map` | what is in this project, or in this directory or file | `ls`, `find`, reading files for their shape |
+| `find` | where is this defined, by name, by kind or path, or by words (`about`) | `rg` for a name, guessing names |
+| `show` | the source of one definition, or a line range | Read of a whole file |
+| `brief` | everything needed to change one definition: its source, callers, implementations, tests | `show` plus several `refs` |
+| `refs` | who calls this, what it calls, who implements it, who includes this file | `rg` for a name, then reading each hit |
+| `grep` | where does this text appear, each hit with its enclosing definition | `rg` |
+
+To ask for Argus by name, say so ("use argus to find who calls
+Session::open"). A line in your own `~/.claude/CLAUDE.md` makes it the
+habit:
+
+```
+Code lookups go through the argus MCP tools (map, find, show, brief, refs, grep) before rg, find or Read.
+```
+
+To run a verb yourself, start a line with `!` at Claude Code's prompt (see
+"By hand, in Claude Code" below). To remove Argus: `claude mcp remove argus
+--scope user`, delete the binary, and delete `~/.cache/argus/`.
+
+## What it answers
 
 `find`, `grep` and `refs` list the project's own code first, then its tests,
 then vendored code, each in path order, so an answer cut at its budget keeps
