@@ -32,18 +32,17 @@ The state (2026-12-30, 17:10Z):
   basemind" commit (Tom, through the LDC). `~/.cache/basemind` is deleted
   (the LDC, at Tom's allowance). `~/.cache/codescan` is still Tom's.
 
-In progress (17:25Z): 0.1.1, built and green, 326 of 326 on macOS
-(U1, the setup verb, stderr in the process port, the version), smoke-run
-against a scratch Claude config. Then: commit on `develop`, merge `--ff-only` to `main`, tag
-`0.1.1`, push `main`, `develop` and the tag; tell the LDC before
-installing anywhere (it tells the sessions); `cmake --install
-build/release --prefix ~/.local`, then `argus setup claude`; report to Tom.
+0.1.1 is cut (tag `0.1.1` on `main`, pushed) and installed (Tom, 2026-12-30,
+"Install as planned"; a standing exception for Argus's install and cache
+paths): `~/.local/bin/argus`, registered at user scope with `alwaysLoad`,
+`mcp__argus__*` in `~/.claude/settings.json` (backup
+`settings.json.argus.bak`). The LDC tells the sessions; each picks the
+tools up when it restarts.
 
 Next, in order (Tom's answers, 2026-12-30):
-1. 0.1.1 as above, then install it for every session here.
-2. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,
+1. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,
    then I7. Q1 and Q5 are still Tom's.
-3. Item 5's Linux run with `fuzz_project` (none since the rename); links
+2. Item 5's Linux run with `fuzz_project` (none since the rename); links
    between projects need design text first.
 
 ## Improvement plan after 0.1.0 (2026-12-30; nothing started; the order is Tom's, given 2026-12-30)
