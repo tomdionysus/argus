@@ -6,57 +6,57 @@ The design is in `TODO/2026-12-29-design.md`. Tom asked for autonomous
 development towards an installable release (2026-12-29); questions go to him
 interactively.
 
-The state (2026-12-30, 15:10Z):
-- Renamed from CodeScan to Argus (Tom, 2026-12-30): folder
-  `~/devroot/argus`, namespace `argus::`, binary `argus`, macros `ARGUS_`,
-  index under `~/.cache/argus/`. Backup of the tree before the rename:
-  `~/.claude/backups/codescan-pre-argus-rename-2026-12-30.tgz`. The segment
-  magic is the eight bytes `ARGUSIDX`.
-- The index format is flat (Tom: "we only need the current version"):
-  manifest, segment and structure versions are all 1 again.
-- 306 of 306 on macOS after both. Linux (corvus-jupiter, before the rename):
-  294 of 294 and `fuzz_store` 23.4 million runs in 601 s, no crash; claim
-  released.
-- On GitHub, private: `tomdionysus/argus`, `main` and `develop` at the
-  first commit `25c013d`. `CLAUDE.md` is not in it: Tom's global gitignore
-  leaves it out.
-- Argus is not installed anywhere (Tom: uninstall the test copy, reinstall
-  clean under the new name). Removed: the user MCP registration, the
-  binary in `~/.claude/bin`, the two slash commands, this project's status
-  line.
-- basemind's removal from the Mac (Tom), worked with the LDC session: the
-  LDC has done `~/.claude/settings.json`, the no-grep hook (moved to
-  `~/.claude/hooks/retired-2026-12-30/`), no-reread.py, CLAUDE-STYLE-2026.md
-  and the memory files. Mine, when the LDC gives the time: `claude plugin
-  uninstall basemind@basemind`, remove the marketplace, delete
-  `~/.claude/bin/basemind` and the plugin folders, stop the 13 `basemind
-  serve` processes and the `comms daemon`; then strip the basemind block
-  from the 38 untracked `CLAUDE.local.md` files, delete the 196 untracked
-  `basemind.toml` files (list in
-  `~/.claude/backups/basemind-removal-2026-12-30/`, with copies), drop the
-  basemind permissions in macha's and toms' `.claude/settings.local.json`.
-  No tracked file in any repository is changed (24 committed
-  `basemind.toml`, the `.gitignore` lines, epona's CLAUDE.md line 269:
-  each project's own session, if Tom wants). Tom's (outside the
-  boundary): `~/.cache/basemind`, `~/.local/share/basemind`,
-  `~/.cache/codescan`.
+The state (2026-12-30, 16:00Z):
+- Renamed from CodeScan to Argus (Tom, 2026-12-30); the index format is
+  flat, every version 1 (Tom: "we only need the current version"). Backup
+  of the tree before the rename:
+  `~/.claude/backups/codescan-pre-argus-rename-2026-12-30.tgz`.
+- 0.1.0 is cut: annotated tag `0.1.0` on `main`, pushed with `main` and
+  `develop` to the private `tomdionysus/argus`. 306 of 306 on macOS;
+  Linux 294 of 294 before the rename (its rerun is owed, under
+  `/root/argus`). The README opens with the Claude Code install: build,
+  `cmake --install`, `claude mcp add-json --scope user` with `alwaysLoad`,
+  the allow rule `mcp__argus__*`. `CLAUDE.md` is not in the repository
+  (Tom's global gitignore).
+- Argus is not installed anywhere yet; installing it for Tom's sessions
+  waits on his answer to the upgrade question (U1 below).
+- basemind is gone from the Mac (Tom; with the LDC): plugin and
+  marketplace, wrapper, plugin folders; 12 processes stopped on TERM; the
+  managed block out of 35 untracked `CLAUDE.local.md` (22 deleted, held
+  nothing else) and corvus-radioberry's copy; 196 untracked
+  `basemind.toml`; the allow entries in macha's and toms' local settings.
+  Backups in `~/.claude/backups/basemind-removal-2026-12-30/`. Left, each
+  project's own: hand-written lines in six `CLAUDE.local.md` (anghammarad,
+  forestquest, corvus-hf, corvus-radioberry, SoapyHackRFDuplex,
+  nightcap_example), the tracked `basemind.toml` and `.gitignore` lines,
+  epona's CLAUDE.md line 269. Tom's, outside the boundary:
+  `~/.cache/basemind`, `~/.local/share/basemind`, `~/.cache/codescan`.
 
-In hand, in Tom's order:
-1. The basemind removal above.
-2. The README to show plainly how to install and use Argus with Claude
-   Code; then cut 0.1.0 as the code stands (merge to `main`, annotated tag
-   `0.1.0`, pushed to the private repository).
-3. A plan for making Argus the obvious and preferred tool in Claude Code,
-   without hooks (I8 below; the Claude Code guide agent was asked for the
-   documented facts: server instructions, deferred tools, permissions,
-   subagents).
-4. Rationalise the whole plan, improvements included, then stop.
+Next, in order, once Tom answers:
+1. U1 (upgrades without trouble), if he wants it before the install; then
+   install for his sessions by the README's steps.
+2. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,
+   I7. Its questions Q1 to Q5 are Tom's.
+3. Item 5's Linux run with `fuzz_project`; links between projects need
+   design text first.
 
-Not started, waiting on Tom: the improvement plan's Q1 to Q3 and its
-go-ahead. Item 5 (the LLMS.yaml tier) still needs its Linux run with
-`fuzz_project`; links between projects need design text first.
+**U1. Upgrades while sessions run (2026-12-30).** What 0.1.0 already does:
+`cmake --install` writes a new file (a new inode, checked), so a running
+server keeps its binary and a session picks up the new one when it next
+starts; the registration and the allow rule name the server, not a
+version, so neither changes; an index in another format is discarded and
+rebuilt (`Store::read_once`, "reindexing ... : format n, not m"). What
+goes wrong: one project's index is shared by every session on it, so an
+old and a new server on the same project each find the other's format
+foreign and rebuild in turn until the old sessions restart. Fix: the
+index directory carries its format (`~/.cache/argus/v<manifest>.<structure>/
+<root key>`), so the two live side by side, and `gc` ages out the old one
+(it already removes what is unused). Small: `index/locations.cpp` and
+`gc`, with tests first (two formats side by side; gc removes the old
+when unused). Also an `## Upgrade` section in the README: pull, build,
+install, restart sessions when convenient.
 
-## Improvement plan after the second trial (2026-12-30; a plan only, nothing started, the order is Tom's to confirm)
+## Improvement plan after 0.1.0 (2026-12-30; a plan only, nothing started, the order is Tom's to confirm)
 
 The second trial ran the first trial's 25 queries on the build with
 concept search and the project tier (306 tests), each beside the `rg`,
@@ -149,8 +149,59 @@ across MCP calls; a cold build's memory (3.37 GB on Boost) and its
 publication in segments; freshness by the watcher (step 6); `history`
 (step 10); links between projects through LLMS.yaml (design text first).
 
-Recommended order: I1, I2, I3, I4, I5, I6 alongside, then I7 as planned.
-I1 first because it measures the rest; I2 and I3 next because each
+**I8. Argus the obvious choice in Claude Code, without hooks (Tom,
+2026-12-30).** Why basemind was passed over, as seen in these sessions:
+its tools sat behind tool search, so the model had to load their schemas
+before the first call; each call could ask for permission; its names were
+modes of one tool (`mcp__plugin_basemind_basemind__code`), not questions;
+a wrong or heavy answer, or a dropped daemon, sent the session back to `rg`
+for good; and the long CLAUDE.md block and the no-grep hook pushed rather
+than invited. The levers Claude Code documents (the guide agent's reading
+of code.claude.com, 2026-12-30: MCP, permissions, sub-agents) and what
+0.1.0 does with each:
+- Server instructions load at session start, even with tool search on;
+  the first 4,096 characters count. 0.1.0 sends none. Send a short block
+  that opens with triggers, each a question and its tool: "who calls X"
+  goes to `refs callers`; "where is X defined" to `find`; reading a file to
+  find a function to `show`; before changing a definition, `brief`; text
+  search to `grep`, which labels each hit. Then one line of live state
+  (the root, files indexed, current). Test: the initialize result holds
+  them under the limit, triggers first.
+- Tools skip tool search with `alwaysLoad`: the server itself can set
+  `_meta: {"anthropic/alwaysLoad": true}` on each tool (Claude Code
+  2.1.285 or later), so even a plain `claude mcp add` loads them. 0.1.0
+  relies on the README's `add-json` instead.
+- Annotations: `readOnlyHint` lets Claude Code run the calls in parallel
+  with other read-only calls, `idempotentHint` lets it repeat one after a
+  dropped connection. 0.1.0 sets neither.
+- Descriptions are what tool search and the model match: each opens with
+  the question it answers and names the call it replaces ("instead of rg
+  for a name, then reading each hit").
+- Permission: `permissions.allow` with `mcp__argus__*`; annotations do
+  not spare the prompt. A one-command setup (Q4) writes it with the
+  registration.
+- Sub-agents inherit MCP tools; whether they get server instructions is
+  not documented, so each description must stand alone.
+- Trust is kept, or the session leaves: the first call in a large tree
+  must not stall (start indexing when the server starts, and answer a
+  cold `grep` by scanning while the index builds); an error says how to
+  fix it; every answer is right or says what it could not settle.
+- Each answer ends, where it helps, with the next call in one line
+  (`brief Indexer::refresh` for callers and tests), so that the tools
+  teach themselves; measured for its cost against the budget.
+- The gauge, with I1: `argus-bench adoption` reads the Claude Code
+  transcripts on this Mac (`~/.claude/projects/*/*.jsonl`, never sent
+  anywhere) and counts, per session, the code lookups made through Argus
+  against `rg`, `grep`, `find` and Reads used to search; each lever is
+  kept only if the share rises.
+Small to medium; most of it is `mcp/` and the tool texts. Tests first:
+the initialize result, the tools' `_meta` and annotations, the closing
+hints.
+
+Recommended order: I1 (with the adoption gauge), I8, I2, I3, I4, I5, I6
+alongside, then I7 as planned. I8 second because a tool that is not
+called saves nothing, and its first levers are small.
+I1 first because it measures the rest; then I8 (above); I2 and I3 next because each
 removes a second call from the commonest sequence (find, then read);
 I4 before I5 because a wrong caller costs more than a loose ranking.
 
@@ -164,24 +215,28 @@ Questions for Tom, each with a recommendation:
   keep measuring by hand until the release.
 - Q3: this plan before delta reads, the watcher and `history`
   (recommended: it mends what the trial showed), or those first.
+- Q4 (I8): an `argus setup claude` verb that registers the server at user
+  scope with `alwaysLoad` (through `claude mcp add-json`, not by editing
+  `~/.claude.json`) and adds the allow rule, with `argus setup claude
+  --remove` (recommended: one command, nothing to get wrong), or the
+  README's steps only.
+- Q5 (I8): live state in the server instructions, the root and its file
+  count (recommended: about 100 characters, it shows the index exists), or
+  a fixed text only.
 
 ### Follow-ups from the work completed on 2026-12-30 (none started)
 
 - `brief`: an alias of a type in another scope (`using Files =
   port::Files`) counts as a second definition of the name; brief the
   type when every other definition is an alias of it.
-- `refs`: fields declared with a trailing macro
-  (`std::set<std::string> _held ARGUS_GUARDED_BY(_mutex);`) are not
-  indexed as fields; a temporary's type is not taken from its constructor
-  (`Type(...).name()`); a use in another language family is not ruled out;
+- `refs` (beyond I4): a use in another language family is not ruled out;
   no verdict cache (`shared_ptr::get` on Boost, 7670 calls judged, takes
   2 s); a typedef without `=` is by name; overrides.
-- Typing and scopes: `auto` locals from their initialisers, block scopes
-  for locals, locals in the other languages.
+- Typing and scopes (beyond I4): block scopes for locals, locals in the
+  other languages.
 - Performance and store: the stats spread over the executor; postings
   compression; a large cold build published in several segments; the
   Store and parsers kept across MCP calls.
-- Argus's own `LLMS.yaml` (with the LLMS.yaml tier).
 - The record of all of it is in `COMPLETED.md`, under the same date.
 
 ## Principles
@@ -203,7 +258,16 @@ Questions for Tom, each with a recommendation:
 - **The repository is private on GitHub (2026-12-30, Tom):**
   `tomdionysus/argus`; `main` and `develop` are pushed there.
 - **basemind is removed from the Mac (2026-12-30, Tom)**, worked with the
-  LDC session; the no-grep hook is retired with it.
+  LDC session; the no-grep hook is retired with it. Only untracked
+  files were changed, each checked against its backup; hand-written rules
+  and tracked files are left to each project's session.
+- **0.1.0 is cut as the code stands (2026-12-30, Tom).** Not published as
+  a GitHub release, no binaries: the tag and branches are in the private
+  repository only.
+- **Registration with `alwaysLoad` (2026-12-30, mine, from the Claude Code
+  docs):** tool search defers MCP tools by default, so the README
+  registers with `add-json` and `"alwaysLoad": true`; the allow rule is
+  `mcp__argus__*` (a bare `mcp__argus` is not the documented form).
 
 - **The project tier is read when `map` answers, not stored (2026-12-30,
   mine):** the design's store had held "the LLMS.yaml as read"; reading
@@ -474,13 +538,14 @@ Mine, within the plan (2026-12-29):
   deadline. An idle timeout would take the tools from a quiet session.
 - (2026-12-30, Tom) basemind leaves his CLI for one launch only:
   `claude --continue --settings '{"enabledPlugins":{"basemind@basemind":false}}'`;
-  nothing on disk changes.
+  nothing on disk changes. Superseded the same day: basemind is removed.
 - (2026-12-30, Tom) A argus status line, in this project only
   (`.claude/settings.local.json` here) while Argus is on trial: whether
   the tree has an index, and the calls of this session and of today on this
   tree. The session is matched by the claude process that is parent to both
   the MCP server and the status line command, since Claude Code tells
-  neither the session's id.
+  neither the session's id. The trial copy is uninstalled (Tom, 2026-12-30);
+  `argus statusline` stays, and the README shows how to turn it on.
 - (2026-12-30, Tom) After the trial, `refs` precision and the ranking of
   cut answers come before the LLMS.yaml tier. Reason: `refs` gave wrong
   callers for any common name, and "who calls this" is the question grep
@@ -500,9 +565,11 @@ Mine, within the plan (2026-12-29):
   `~/.claude/bin/argus` and this project's MCP registration and status
   line name it, not the build tree's. Reason: development rebuilds the
   build tree's binary under a running session, and `! argus ...` needs
-  it on the `PATH`.
+  it on the `PATH`. Superseded: the trial copy is removed and the README
+  installs with `cmake --install` (to `~/.local` there).
 - (2026-12-30, Tom) Slash commands as well as the `!` prefix:
-  `/argus-index` and `/argus <verb>`, in `~/.claude/commands`.
+  `/argus-index` and `/argus <verb>`, in `~/.claude/commands`. Removed
+  with the trial copy (Tom, 2026-12-30); `! argus <verb>` remains.
 - (2026-12-30, Tom) Concept search (step 12) comes straight after `refs`
   and `brief`, ahead of the LLMS.yaml tier, history and delta reads.
   Reason: it covers the case no present tool does, not knowing the name to
@@ -534,8 +601,10 @@ Mine, within the plan (2026-12-29):
 
 ## Waiting on Tom
 
-Nothing blocks. For the release, his: the routing block in
-`CLAUDE.local.md` and the no-grep hook naming argus.
+- U1 before installing 0.1.0 for his sessions, or install now.
+- Q1 to Q5 of the improvement plan, and the go-ahead for it.
+- Removing `~/.cache/codescan/` (the old index) and basemind's
+  `~/.cache/basemind`, `~/.local/share/basemind`: outside the boundary.
 
 ## Work
 
@@ -549,19 +618,17 @@ The order is Tom's of 2026-12-30; the numbers are the design's.
 7. The other languages: done with step 4 (`COMPLETED.md`).
 5. MCP and the status line: done (`COMPLETED.md`); Argus's own
    `LLMS.yaml` comes with step 9.
-8. **References.** `refs` that can be trusted is done (`COMPLETED.md`);
-   the ranking ("Resume here", item 2) is written; overrides follow.
-- **`brief`**, the seventh tool ("Resume here", item 3).
-12. **Concept search.** The term index and BM25 in `find`.
-9. **Project tier.** LLMS.yaml as the top of `map`, components as scopes,
-   queries into other projects through manifest links.
+8. **References.** `refs` that can be trusted, the ranking and `brief`:
+   done (`COMPLETED.md`); I4 and overrides follow.
+12. **Concept search.** Done (`COMPLETED.md`); I5 tunes it.
+9. **Project tier.** The LLMS.yaml top of `map`: green on macOS, its
+   Linux run owed; links into other projects need design text.
 6. **Freshness.** The watcher, catching up before an answer, the stat
    fallback, two sessions racing.
 10. **History.** `history` over git.
 11. **Delta reads.** The session's memory of shown spans.
-13. **Measurement and first release.** `argus-bench`, the repositories
-    and questions, `docs/measurements.md`, `docs/installing.md` with the
-    registration command for each agent host, the `.deb`, the release
-    gate.
+13. **Measurement and release.** 0.1.0 is cut (2026-12-30, Tom: "as the
+    code stands"), installed by the README's steps. Still owed: `argus-bench`
+    (I1), `docs/measurements.md`, the `.deb`, the release gate on Linux.
 
 After the first release: the libclang precise mode for C and C++.
