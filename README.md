@@ -50,12 +50,17 @@ Status: 0.1.1, for macOS and Linux. It serves `map`,
    its tools loaded at the start of every session rather than behind tool
    search, and adds the rule `mcp__argus__*` to `permissions.allow` in
    `~/.claude/settings.json` (or under `$CLAUDE_CONFIG_DIR`), so its tools,
-   which only read, run without a prompt. The settings keep every other
+   which only read, run without a prompt. It also sets `statusLine` there
+   to `<this binary> statusline` (see "Status line" below), unless another
+   status line is already set, which it leaves alone and says so, and
+   writes the slash command `/argus` as the user skill
+   `~/.claude/skills/argus/SKILL.md` (see "By hand, in Claude Code"). The
+   settings keep every other
    entry in its order; the file as it was is left beside it as
    `settings.json.argus.bak`. Running it again changes nothing that is
    already right.
 
-4. Or by hand, the same two steps:
+4. Or by hand, the same steps (the slash command is optional):
 
    ```
    claude mcp add-json --scope user argus '{"type":"stdio","command":"/Users/you/.local/bin/argus","args":["mcp"],"alwaysLoad":true}'
@@ -64,7 +69,10 @@ Status: 0.1.1, for macOS and Linux. It serves `map`,
    and in `~/.claude/settings.json`:
 
    ```
-   { "permissions": { "allow": ["mcp__argus__*"] } }
+   {
+     "permissions": { "allow": ["mcp__argus__*"] },
+     "statusLine": { "type": "command", "command": "/Users/you/.local/bin/argus statusline", "refreshInterval": 10 }
+   }
    ```
 
 5. Start a new Claude Code session in any project. `/mcp` lists `argus`
@@ -94,7 +102,8 @@ Code lookups go through the argus MCP tools (map, find, show, brief, refs, grep)
 
 To run a verb yourself, start a line with `!` at Claude Code's prompt (see
 "By hand, in Claude Code" below). To remove Argus: `argus setup claude --remove`
-(or `claude mcp remove argus --scope user` and the allow rule by hand),
+(or `claude mcp remove argus --scope user`, and the allow rule, the
+status line and `~/.claude/skills/argus/` by hand),
 delete the binary, and delete `~/.cache/argus/`.
 
 ## Upgrading
@@ -326,6 +335,13 @@ shell script runs counts as a call.
 
 ## By hand, in Claude Code
 
+`/argus` runs a verb and shows its answer as printed: `/argus` or
+`/argus index` builds or refreshes the index, and `/argus status`,
+`/argus find Session::open`, `/argus refs callers Session::open` and the
+rest take what the command line takes. It is a user skill that
+`argus setup claude` writes; Claude runs the command, with only that
+command allowed, so it costs a turn. Only you can start it.
+
 With `argus` on the `PATH`, a line that starts with `!` at Claude Code's
 prompt runs it in the session, from the project's directory, and its answer
 lands in the conversation:
@@ -389,11 +405,12 @@ The second says whether the project has an index ("no index yet" until the
 first call makes it), the calls this session's server has answered ("not
 serving this session" when none runs), and the calls every session has made
 on this project today. It refreshes nothing and writes nothing; it finds its
-session's record as the one whose parent is its own nearest ancestor. To use
-it in one project, in that project's `.claude/settings.local.json`:
+session's record as the one whose parent is its own nearest ancestor.
+`argus setup claude` turns it on for every project; to use it in one
+project only, in that project's `.claude/settings.local.json`:
 
 ```
-{ "statusLine": { "type": "command", "command": "argus statusline", "refreshInterval": 10 } }
+{ "statusLine": { "type": "command", "command": "/Users/you/.local/bin/argus statusline", "refreshInterval": 10 } }
 ```
 
 ## Building

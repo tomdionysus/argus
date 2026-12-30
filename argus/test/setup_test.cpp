@@ -21,6 +21,11 @@ const std::string kRemove = "claude mcp remove argus --scope user";
 const std::string kNotThere = "No MCP server named \"argus\" in user scope\n";
 const std::string kAdd = R"j(claude mcp add-json --scope user argus {"type":"stdio","command":"/opt/argus/bin/argus","args":["mcp"],"alwaysLoad":true})j";
 
+// The status line member setup writes, at the indentation of a top-level member.
+const std::string kStatusLineMember =
+    "  \"statusLine\": {\n    \"type\": \"command\",\n    \"command\": \"/opt/argus/bin/argus statusline\",\n    \"refreshInterval\": 10\n  }";
+const std::string kOurs = "/opt/argus/bin/argus statusline";
+
 SetupRequest request(bool remove = false) { return {"/opt/argus/bin/argus", kSettings, "/work", remove}; }
 
 std::string joined(const SetupReport& report) {
@@ -109,8 +114,10 @@ TEST(SetupClaude, RegistersAtUserScopeWithAlwaysLoadThenAllows) {
 
   EXPECT_TRUE(report.ok) << joined(report);
   EXPECT_EQ(process.calls, (std::vector<std::string>{"/work: " + kRemove, "/work: " + kAdd}));
-  EXPECT_EQ(files.bytes_of(kSettings), "{\n  \"model\": \"opus\",\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__argus__*\"\n    ]\n  }\n}\n");
+  EXPECT_EQ(files.bytes_of(kSettings),
+            "{\n  \"model\": \"opus\",\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__argus__*\"\n    ]\n  },\n" + kStatusLineMember + "\n}\n");
   EXPECT_EQ(files.bytes_of(kSettings + ".argus.bak"), R"j({"model":"opus"})j") << "the settings as they were";
+  EXPECT_NE(joined(report).find("status line"), std::string::npos) << joined(report);
   EXPECT_NE(joined(report).find("registered"), std::string::npos) << joined(report);
   EXPECT_NE(joined(report).find("restart"), std::string::npos) << joined(report);
 }
@@ -124,7 +131,7 @@ TEST(SetupClaude, MakesTheSettingsFileWhenThereIsNone) {
   const SetupReport report = setup_claude(process, files, request());
 
   EXPECT_TRUE(report.ok) << joined(report);
-  EXPECT_EQ(files.bytes_of(kSettings), "{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__argus__*\"\n    ]\n  }\n}\n");
+  EXPECT_EQ(files.bytes_of(kSettings), "{\n  \"permissions\": {\n    \"allow\": [\n      \"mcp__argus__*\"\n    ]\n  },\n" + kStatusLineMember + "\n}\n");
   EXPECT_FALSE(files.has(kSettings + ".argus.bak"));
 }
 
@@ -172,7 +179,7 @@ TEST(SetupClaude, RemovesTheRegistrationAndTheRule) {
   test::FakeProcess process;
   test::FakeFiles files;
   process.answer(kRemove, "Removed MCP server argus from user config\n");
-  files.put(kSettings, R"j({"permissions":{"allow":["Read","mcp__argus__*"]}})j");
+  files.put(kSettings, R"j({"permissions":{"allow":["Read","mcp__argus__*"]},"statusLine":{"type":"command","command":"/opt/argus/bin/argus statusline"}})j");
 
   const SetupReport report = setup_claude(process, files, request(true));
 
@@ -202,6 +209,164 @@ TEST(SetupClaude, RemovingWhatIsNotThereIsNoError) {
 
   EXPECT_TRUE(report.ok) << joined(report);
   EXPECT_FALSE(files.has(kSettings)) << "nothing to remove writes nothing";
+}
+
+TEST(StatusLineSetting, NamesThisBinaryByItsAbsolutePath) {
+  EXPECT_EQ(status_line_command("/opt/argus/bin/argus"), "/opt/argus/bin/argus statusline");
+  EXPECT_EQ(status_line_command("/Users/A User/bin/argus"), "'/Users/A User/bin/argus' statusline") << "quoted for the shell";
+  EXPECT_EQ(status_line_command("/x/it's/argus"), "'/x/it'\\''s/argus' statusline");
+}
+
+TEST(StatusLineSetting, SetsItWhereThereIsNone) {
+  std::string error;
+  for (const std::string text : {"", "{}"}) {
+    const auto edit = edit_status_line(text, true, kOurs, error);
+    ASSERT_TRUE(edit) << error;
+    EXPECT_TRUE(edit->changed);
+    EXPECT_TRUE(edit->note.empty()) << edit->note;
+    EXPECT_EQ(edit->text, "{\n" + kStatusLineMember + "\n}\n");
+  }
+}
+
+TEST(StatusLineSetting, ReplacesAnOlderArgusStatusLineInPlace) {
+  std::string error;
+  for (const std::string old : {"argus statusline", "/usr/local/bin/argus statusline", "/opt/argus/bin/argus statusline"}) {
+    const auto edit = edit_status_line(R"j({"model":"opus","statusLine":{"type":"command","command":")j" + old + R"j("},"env":{}})j", true, kOurs, error);
+    ASSERT_TRUE(edit) << error;
+    EXPECT_TRUE(edit->changed) << old;
+    EXPECT_TRUE(edit->note.empty()) << edit->note;
+    EXPECT_EQ(edit->text, "{\n  \"model\": \"opus\",\n" + kStatusLineMember + ",\n  \"env\": {}\n}\n") << old;
+  }
+}
+
+TEST(StatusLineSetting, LeavesTheTextAloneWhenItIsAlreadyRight) {
+  std::string error;
+  const std::string has = R"j({"statusLine":{"type":"command","command":"/opt/argus/bin/argus statusline","refreshInterval":10}})j";
+  const auto edit = edit_status_line(has, true, kOurs, error);
+  ASSERT_TRUE(edit) << error;
+  EXPECT_FALSE(edit->changed);
+  EXPECT_EQ(edit->text, has);
+}
+
+TEST(StatusLineSetting, LeavesAnotherStatusLineAndSaysSo) {
+  std::string error;
+  for (const std::string theirs : {R"j({"statusLine":{"type":"command","command":"~/bin/my-line.sh"}})j", R"j({"statusLine":"odd"})j"}) {
+    const auto added = edit_status_line(theirs, true, kOurs, error);
+    ASSERT_TRUE(added) << error;
+    EXPECT_FALSE(added->changed);
+    EXPECT_EQ(added->text, theirs);
+    EXPECT_NE(added->note.find("status line"), std::string::npos) << added->note;
+    EXPECT_NE(added->note.find(kOurs), std::string::npos) << "says what to set by hand: " << added->note;
+    const auto removed = edit_status_line(theirs, false, kOurs, error);
+    ASSERT_TRUE(removed) << error;
+    EXPECT_FALSE(removed->changed) << "never takes out another's";
+    EXPECT_EQ(removed->text, theirs);
+  }
+}
+
+TEST(StatusLineSetting, RemovesOnlyArgusOwn) {
+  std::string error;
+  const auto edit = edit_status_line(R"j({"model":"opus","statusLine":{"type":"command","command":"argus statusline"},"env":{}})j", false, kOurs, error);
+  ASSERT_TRUE(edit) << error;
+  EXPECT_TRUE(edit->changed);
+  EXPECT_EQ(edit->text, "{\n  \"model\": \"opus\",\n  \"env\": {}\n}\n");
+  const auto none = edit_status_line(R"j({"model":"opus"})j", false, kOurs, error);
+  ASSERT_TRUE(none) << error;
+  EXPECT_FALSE(none->changed);
+}
+
+TEST(StatusLineSetting, RefusesSettingsThatAreNotAnObject) {
+  std::string error;
+  EXPECT_FALSE(edit_status_line("{ broken", true, kOurs, error));
+  EXPECT_FALSE(edit_status_line("[]", true, kOurs, error));
+}
+
+TEST(SetupClaude, LeavesAnotherStatusLineButStillAllows) {
+  test::FakeProcess process;
+  test::FakeFiles files;
+  process.answer(kRemove, "", 1, kNotThere);
+  process.answer(kAdd, "");
+  files.put(kSettings, R"j({"statusLine":{"type":"command","command":"~/bin/my-line.sh"}})j");
+
+  const SetupReport report = setup_claude(process, files, request());
+
+  EXPECT_TRUE(report.ok) << joined(report);
+  EXPECT_EQ(files.bytes_of(kSettings),
+            "{\n  \"statusLine\": {\n    \"type\": \"command\",\n    \"command\": \"~/bin/my-line.sh\"\n  },\n  \"permissions\": {\n    \"allow\": [\n"
+            "      \"mcp__argus__*\"\n    ]\n  }\n}\n");
+  EXPECT_NE(joined(report).find("~/bin/my-line.sh"), std::string::npos) << joined(report);
+}
+
+const std::string kSkill = "/home/u/.claude/skills/argus/SKILL.md";
+
+TEST(SlashCommand, LivesBesideTheSettings) {
+  EXPECT_EQ(skill_path(kSettings), kSkill);
+  EXPECT_EQ(skill_path("/etc/claude/settings.json"), "/etc/claude/skills/argus/SKILL.md");
+}
+
+TEST(SlashCommand, RunsThisBinaryWithTheArgumentsAndAllowsNothingElse) {
+  const std::string text = skill_text("/opt/argus/bin/argus");
+  EXPECT_EQ(text.rfind("---\nname: argus\n", 0), 0u) << "the frontmatter comes first: " << text;
+  EXPECT_NE(text.find("\ndisable-model-invocation: true\n"), std::string::npos) << "only the user starts it: " << text;
+  EXPECT_NE(text.find("\nallowed-tools: Bash(/opt/argus/bin/argus *)\n"), std::string::npos) << text;
+  EXPECT_NE(text.find("\nargument-hint: "), std::string::npos) << text;
+  EXPECT_NE(text.find("`/opt/argus/bin/argus $ARGUMENTS`"), std::string::npos) << text;
+  EXPECT_NE(text.find("`/opt/argus/bin/argus index`"), std::string::npos) << "no arguments means index: " << text;
+  EXPECT_NE(text.find(std::string(skill_marker)), std::string::npos) << text;
+  EXPECT_NE(skill_text("/Users/A User/argus").find("Bash('/Users/A User/argus' *)"), std::string::npos) << "quoted for the shell";
+}
+
+TEST(SetupClaude, WritesTheSlashCommand) {
+  test::FakeProcess process;
+  test::FakeFiles files;
+  process.answer(kRemove, "", 1, kNotThere);
+  process.answer(kAdd, "");
+
+  const SetupReport report = setup_claude(process, files, request());
+
+  EXPECT_TRUE(report.ok) << joined(report);
+  ASSERT_TRUE(files.has(kSkill));
+  EXPECT_EQ(files.bytes_of(kSkill), skill_text("/opt/argus/bin/argus"));
+  EXPECT_NE(joined(report).find("the slash command /argus"), std::string::npos) << joined(report);
+}
+
+TEST(SetupClaude, RewritesItsOwnSlashCommandAndLeavesAnyOther) {
+  test::FakeProcess process;
+  process.answer(kRemove, "", 1, kNotThere);
+  process.answer(kAdd, "");
+  {
+    test::FakeFiles files;
+    files.put(kSkill, "---\nname: argus\n---\n" + std::string(skill_marker) + "\nan older one\n");
+    EXPECT_TRUE(setup_claude(process, files, request()).ok);
+    EXPECT_EQ(files.bytes_of(kSkill), skill_text("/opt/argus/bin/argus"));
+  }
+  {
+    test::FakeFiles files;
+    const std::string theirs = "---\nname: argus\n---\nsomeone else's\n";
+    files.put(kSkill, theirs);
+    const SetupReport report = setup_claude(process, files, request());
+    EXPECT_TRUE(report.ok) << joined(report);
+    EXPECT_EQ(files.bytes_of(kSkill), theirs);
+    EXPECT_NE(joined(report).find(kSkill), std::string::npos) << "says it was left: " << joined(report);
+  }
+}
+
+TEST(SetupClaude, RemovesOnlyItsOwnSlashCommand) {
+  test::FakeProcess process;
+  process.answer(kRemove, "Removed MCP server argus from user config\n");
+  {
+    test::FakeFiles files;
+    files.put(kSkill, skill_text("/opt/argus/bin/argus"));
+    const SetupReport report = setup_claude(process, files, request(true));
+    EXPECT_TRUE(report.ok) << joined(report);
+    EXPECT_FALSE(files.has(kSkill));
+  }
+  {
+    test::FakeFiles files;
+    files.put(kSkill, "someone else's\n");
+    EXPECT_TRUE(setup_claude(process, files, request(true)).ok);
+    EXPECT_EQ(files.bytes_of(kSkill), "someone else's\n");
+  }
 }
 
 }  // namespace

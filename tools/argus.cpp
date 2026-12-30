@@ -712,7 +712,8 @@ int setup_command(World& world, const std::vector<std::string_view>& args) {
   if (args.empty() || args[0] != "claude" || (args.size() == 2 && !remove) || args.size() > 2) {
     std::fputs(
         "usage: argus setup claude [--remove]\n\nRegisters this binary with Claude Code as the argus MCP server, at user scope with alwaysLoad,\n"
-        "and allows its tools in Claude Code's user settings without a prompt. --remove undoes both.\n",
+        "allows its tools in Claude Code's user settings without a prompt, sets its status line there\n"
+        "unless another is set, and writes the /argus slash command. --remove undoes all of it.\n",
         stderr);
     return 2;
   }
@@ -744,7 +745,7 @@ constexpr const char* kUsage =
     "  status         the same, by its older name\n"
     "  gc [root...]   remove indexes of roots gone or unused, or of the roots named\n"
     "  statusline     a status line for Claude Code: the index and the session's calls\n"
-    "  setup claude   register with Claude Code and allow the tools; --remove undoes it\n"
+    "  setup claude   register with Claude Code: the tools, the status line, /argus; --remove undoes it\n"
     "\n"
     "  --version      print the version\n";
 

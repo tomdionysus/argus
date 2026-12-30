@@ -62,22 +62,63 @@ mcp::Json with_member(const mcp::Json& object, const std::string& name, mcp::Jso
   return out;
 }
 
+mcp::Json without_member(const mcp::Json& object, std::string_view name) {
+  mcp::Json out = mcp::Json::object();
+  for (const auto& [key, member] : object.members())
+    if (key != name) out.set(key, member);
+  return out;
+}
+
+// The settings as an object; empty text is an empty object.
+std::optional<mcp::Json> settings_object(std::string_view settings, std::string& error) {
+  if (blank(settings)) return mcp::Json::object();
+  auto parsed = mcp::parse_json(settings, error);
+  if (!parsed) {
+    error = "the settings are not JSON: " + error;
+    return std::nullopt;
+  }
+  if (!parsed->is_object()) {
+    error = "the settings are not a JSON object";
+    return std::nullopt;
+  }
+  return parsed;
+}
+
+constexpr std::string_view kStatusLineVerb = " statusline";
+
+// Whether a statusLine runs `argus statusline`, from whatever path, quoted or not.
+bool is_argus_status_line(const mcp::Json& value) {
+  const mcp::Json* command = value.is_object() ? value.find("command") : nullptr;
+  if (!command || !command->is_string()) return false;
+  std::string_view text = command->text();
+  while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.remove_suffix(1);
+  while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
+  if (!text.ends_with(kStatusLineVerb)) return false;
+  text.remove_suffix(kStatusLineVerb.size());
+  if (text.size() >= 2 && text.front() == '\'' && text.back() == '\'') text = text.substr(1, text.size() - 2);
+  return text == "argus" || text.ends_with("/argus");
+}
+
+bool shell_safe(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || std::string_view("/._-+,:@%").find(c) != std::string_view::npos;
+}
+
+// A path as one word for the shell, quoted only where it needs to be.
+std::string shell_word(std::string_view path) {
+  bool safe = !path.empty();
+  for (char c : path) safe = safe && shell_safe(c);
+  if (safe) return std::string(path);
+  std::string quoted = "'";
+  for (char c : path) quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);
+  return quoted + "'";
+}
+
 }  // namespace
 
 std::optional<SettingsEdit> edit_allow_rule(std::string_view settings, bool add, std::string& error) {
-  mcp::Json root = mcp::Json::object();
-  if (!blank(settings)) {
-    auto parsed = mcp::parse_json(settings, error);
-    if (!parsed) {
-      error = "the settings are not JSON: " + error;
-      return std::nullopt;
-    }
-    if (!parsed->is_object()) {
-      error = "the settings are not a JSON object";
-      return std::nullopt;
-    }
-    root = std::move(*parsed);
-  }
+  auto object = settings_object(settings, error);
+  if (!object) return std::nullopt;
+  const mcp::Json root = std::move(*object);
   const mcp::Json* permissions = root.find("permissions");
   if (permissions && !permissions->is_object()) {
     error = "the settings' permissions are not an object";
@@ -100,10 +141,65 @@ std::optional<SettingsEdit> edit_allow_rule(std::string_view settings, bool add,
       list.push(item);
     }
   }
-  if (add == present) return SettingsEdit{std::string(settings), false};
+  if (add == present) return SettingsEdit{std::string(settings), false, {}};
   if (add) list.push(mcp::Json::string(std::string(allow_rule)));
   const mcp::Json updated = with_member(permissions ? *permissions : mcp::Json::object(), "allow", std::move(list));
-  return SettingsEdit{mcp::write_json_indented(with_member(root, "permissions", updated)) + "\n", true};
+  return SettingsEdit{mcp::write_json_indented(with_member(root, "permissions", updated)) + "\n", true, {}};
+}
+
+std::string status_line_command(std::string_view executable) { return shell_word(executable) + std::string(kStatusLineVerb); }
+
+std::optional<SettingsEdit> edit_status_line(std::string_view settings, bool add, std::string_view command, std::string& error) {
+  auto object = settings_object(settings, error);
+  if (!object) return std::nullopt;
+  const mcp::Json root = std::move(*object);
+  const mcp::Json* current = root.find("statusLine");
+  const SettingsEdit unchanged{std::string(settings), false, {}};
+  if (current && !is_argus_status_line(*current)) {
+    const mcp::Json* theirs = current->is_object() ? current->find("command") : nullptr;
+    const std::string what = theirs && theirs->is_string() ? theirs->text() : mcp::write_json(*current);
+    SettingsEdit left = unchanged;
+    left.note = "another status line is set (" + what + "), so it was left" +
+                (add ? "; to use Argus's, set statusLine.command to \"" + std::string(command) + "\" by hand" : std::string());
+    return left;
+  }
+  if (!add) {
+    if (!current) return unchanged;
+    return SettingsEdit{mcp::write_json_indented(without_member(root, "statusLine")) + "\n", true, {}};
+  }
+  mcp::Json wanted = mcp::Json::object();
+  wanted.set("type", mcp::Json::string("command"));
+  wanted.set("command", mcp::Json::string(std::string(command)));
+  wanted.set("refreshInterval", mcp::Json::number(10));
+  if (current && mcp::write_json(*current) == mcp::write_json(wanted)) return unchanged;
+  return SettingsEdit{mcp::write_json_indented(with_member(root, "statusLine", std::move(wanted))) + "\n", true, {}};
+}
+
+std::string skill_path(std::string_view settings) {
+  const auto slash = settings.rfind('/');
+  const std::string_view directory = slash == std::string_view::npos ? std::string_view(".") : settings.substr(0, slash);
+  return std::string(directory) + "/skills/argus/SKILL.md";
+}
+
+std::string skill_text(std::string_view executable) {
+  const std::string command = shell_word(executable);
+  return "---\n"
+         "name: argus\n"
+         "description: Run the argus CLI in this project: /argus index builds or refreshes the index, and /argus status, gc, map, find, show, "
+         "brief, refs and grep do what the command line does.\n"
+         "argument-hint: \"[index | status | gc | map | find | show | brief | refs | grep] [arguments]\"\n"
+         "disable-model-invocation: true\n"
+         "allowed-tools: Bash(" +
+         command +
+         " *)\n"
+         "---\n" +
+         std::string(skill_marker) +
+         "\n\n"
+         "Run `" +
+         command + " $ARGUMENTS` with Bash, in the project's directory. With no arguments, run `" + command +
+         " index`.\n\n"
+         "Then show what it printed, exactly as printed, in a code block, and nothing more: no summary, no comment and no next step. If it "
+         "failed, show what it printed and its exit status.\n";
 }
 
 std::optional<std::string> claude_settings_path(const port::Environment& environment) {
@@ -153,19 +249,48 @@ SetupReport setup_claude(port::Process& process, port::Files& files, const Setup
                               " permissions.allow in " + request.settings + " by hand";
   if (text.size() > kMaxSettings) return fail(request.settings + " is over 4 MiB; " + by_hand);
   std::string error;
-  const auto edit = edit_allow_rule(text, !request.remove, error);
-  if (!edit) return fail(request.settings + ": " + error + "; " + by_hand);
-  if (!edit->changed) {
+  const auto allowed = edit_allow_rule(text, !request.remove, error);
+  if (!allowed) return fail(request.settings + ": " + error + "; " + by_hand);
+  const std::string command = status_line_command(request.executable);
+  const auto lined = edit_status_line(allowed->text, !request.remove, command, error);
+  if (!lined) return fail(request.settings + ": " + error + "; " + by_hand);
+
+  if (!allowed->changed) {
     report.lines.push_back(std::string("the allow rule ") + std::string(allow_rule) + (request.remove ? " was not in " : " was already in ") +
                            request.settings);
   } else {
+    report.lines.push_back(std::string(request.remove ? "removed the allow rule " : "added the allow rule ") + std::string(allow_rule) +
+                           (request.remove ? " from " : " to ") + request.settings);
+  }
+  if (!lined->note.empty()) {
+    report.lines.push_back(lined->note);
+  } else if (!lined->changed) {
+    report.lines.push_back(request.remove ? "no Argus status line was set" : "the status line was already " + command);
+  } else {
+    report.lines.push_back(request.remove ? "removed Argus's status line" : "set the status line to " + command);
+  }
+  if (allowed->changed || lined->changed) {
     if (before) files.write_atomic(request.settings + ".argus.bak", *before);
     const auto slash = request.settings.rfind('/');
     if (slash != std::string::npos && slash > 0) files.make_directories(request.settings.substr(0, slash));
-    files.write_atomic(request.settings, edit->text);
-    report.lines.push_back(std::string(request.remove ? "removed the allow rule " : "added the allow rule ") + std::string(allow_rule) +
-                           (request.remove ? " from " : " to ") + request.settings +
-                           (before ? " (the file as it was: " + request.settings + ".argus.bak)" : ""));
+    files.write_atomic(request.settings, lined->text);
+    if (before) report.lines.push_back("the settings as they were: " + request.settings + ".argus.bak");
+  }
+  const std::string skill = skill_path(request.settings);
+  const auto existing = files.read(skill, kMaxSettings + 1);
+  const bool ours = existing && existing->find(skill_marker) != std::string::npos;
+  if (existing && !ours) {
+    report.lines.push_back(skill + " was not written by Argus, so it was left" + (request.remove ? "" : "; the slash command /argus is that file's"));
+  } else if (request.remove) {
+    if (ours) files.remove(skill);
+    report.lines.push_back(ours ? "removed the slash command /argus (" + skill + ")" : "there was no /argus slash command to remove");
+  } else {
+    const std::string wanted = skill_text(request.executable);
+    if (existing != wanted) {
+      files.make_directories(skill.substr(0, skill.rfind('/')));
+      files.write_atomic(skill, wanted);
+    }
+    report.lines.push_back("the slash command /argus runs " + shell_word(request.executable) + " <verb> (" + skill + ")");
   }
   report.lines.push_back(request.remove ? "restart Claude Code sessions to drop the tools" : "restart Claude Code sessions to load the tools");
   return report;
