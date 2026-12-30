@@ -107,6 +107,16 @@ The state (2026-12-30, 20:50Z):
   `dannan::sched::ClassWaits`, outside the index, and are listed as
   name-only when they should be "outside the index" (theme (c)); TS name
   matches drawing in C++ calls (`Keeper.tend` lists forest.cpp, (c)).
+  0.1.5 accepted by the LDC; Dannan (55) and Dagda (span, 49) confirmed.
+  New small items: after an upgrade `argus index` says "0 indexed" when
+  the first query has already rebuilt the store (Dannan): say so. A callee
+  whose own type is unindexed reads "through a base:" though the listed
+  definition is an override, not a base (Dagda): word it as "overrides in
+  the index; the callee's type is outside it". LDC ruling (theirs, for
+  (c)): a call on a receiver of a type outside the index is reported as
+  "outside the index: <type>", never name-only, and counts keep the two
+  apart ("1 resolved, 2 outside"). The root argument as a minor goes to
+  Tom through the LDC: send a few lines of design and the version.
 
 Next, in order:
 0. The LDC's order (2026-12-30), each a red first:
