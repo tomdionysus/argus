@@ -88,6 +88,32 @@ TEST(Grep, FindingNothingSucceedsWithAnEmptyAnswer) {
   EXPECT_EQ(out.matches, 0u);
 }
 
+// The design: `\|` is a literal bar, as in ERE; when that finds nothing, the pattern is read again
+// with `\|` as alternation, as GNU grep's basic syntax reads it, and the answer says so.
+TEST(Grep, ReadsABasicAlternationWhenTheLiteralFindsNothing) {
+  World w;
+  auto out = w.run({.pattern = "foo\\|bar"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_TRUE(out.fallback);
+  EXPECT_EQ(out.matches, 5u);
+  EXPECT_EQ(out.text.substr(0, out.text.find('\n')), "no matches for a literal |; read \\| as alternation: 5 matches in 3 files");
+  // A literal bar that matches keeps its meaning.
+  w.files.put(kRoot + "/e.txt", "foo|bar\n");
+  out = w.run({.pattern = "foo\\|bar"});
+  EXPECT_FALSE(out.fallback);
+  EXPECT_EQ(out.text, "1 match in 1 file\ne.txt\n  1: foo|bar\n");
+  // An escaped backslash before a bar is no `\|`; nor is a string searched for as it is.
+  out = w.run({.pattern = "zzz\\\\|qqq"});
+  EXPECT_FALSE(out.fallback);
+  out = w.run({.pattern = "zzz\\|foo", .literal = true});
+  EXPECT_FALSE(out.fallback);
+  EXPECT_EQ(out.text, "no matches\n");
+  // Still nothing: the answer is the plain one.
+  out = w.run({.pattern = "zzz\\|qqq"});
+  EXPECT_FALSE(out.fallback);
+  EXPECT_EQ(out.text, "no matches\n");
+}
+
 TEST(Grep, SaysWhyItCannotSearch) {
   World w;
   const auto out = w.run({.pattern = "foo("});

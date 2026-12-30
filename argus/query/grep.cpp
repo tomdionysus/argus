@@ -201,7 +201,51 @@ std::string enclosing_label(const std::vector<core::Symbol>& symbols, std::uint3
   return core::clip(label, max_label, "...");
 }
 
+namespace {
+
+// The pattern with each `\\|` read as alternation, or nothing if it holds none. An escaped
+// backslash is skipped whole, so `\\\\|` stays a backslash and an alternation.
+std::optional<std::string> basic_alternation(std::string_view pattern) {
+  std::string out;
+  bool any = false;
+  for (std::size_t i = 0; i < pattern.size(); ++i) {
+    if (pattern[i] == '\\' && i + 1 < pattern.size()) {
+      if (pattern[i + 1] == '|') {
+        out += '|';
+        any = true;
+      } else {
+        out += pattern.substr(i, 2);
+      }
+      ++i;
+      continue;
+    }
+    out += pattern[i];
+  }
+  if (!any) return std::nullopt;
+  return out;
+}
+
+GrepOutcome grep_as_written(port::Files& files, const std::string& root, const store::Snapshot& snapshot, const GrepRequest& request);
+
+}  // namespace
+
 GrepOutcome grep(port::Files& files, const std::string& root, const store::Snapshot& snapshot, const GrepRequest& request) {
+  GrepOutcome out = grep_as_written(files, root, snapshot, request);
+  if (!out.ok || out.matches > 0 || request.literal) return out;
+  const auto wider = basic_alternation(request.pattern);
+  if (!wider) return out;
+  GrepRequest again = request;
+  again.pattern = *wider;
+  GrepOutcome second = grep_as_written(files, root, snapshot, again);
+  if (!second.ok || second.matches == 0) return out;
+  second.fallback = true;
+  second.text = "no matches for a literal |; read \\| as alternation: " + second.text;
+  return second;
+}
+
+namespace {
+
+GrepOutcome grep_as_written(port::Files& files, const std::string& root, const store::Snapshot& snapshot, const GrepRequest& request) {
   GrepOutcome out;
   std::string error;
   const auto regex = text::parse_regex(request.pattern, {.ignore_case = request.ignore_case, .literal = request.literal}, error);
@@ -294,5 +338,7 @@ GrepOutcome grep(port::Files& files, const std::string& root, const store::Snaps
       plural(out.matches, "match", "matches") + " in " + plural(out.files, "file", "files") + "\n" + answer.finish("a path, a language or a longer pattern");
   return out;
 }
+
+}  // namespace
 
 }  // namespace argus::query
