@@ -8,8 +8,11 @@
 // JavaScript, TypeScript and TSX: TypeScript's grammar is JavaScript's with types added, so one
 // table reads all three. Function bodies are not entered.
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "argus/lang/parser.h"
 #include "argus/lang/walk.h"
@@ -31,7 +34,46 @@ constexpr Climb kScriptClimbs[] = {{"call_expression", "function", true}, {"new_
 
 constexpr Access kScriptAccesses[] = {{"member_expression", "property", "object", AccessKind::member}};
 
-const Grammar kScript{".", script_identifier, script_doc, kScriptClimbs, kScriptAccesses, "this", "identifier", nullptr, nullptr};
+// The names a binding pattern binds: `x`, `x = 1`, `...x`, `{ x, y: z }`, `[x, y]`.
+void bound(TSNode pattern, std::string_view source, std::vector<Local>& out, std::size_t depth) {
+  if (ts_node_is_null(pattern) || depth > max_nesting || out.size() >= max_locals) return;
+  const std::string_view type = type_of(pattern);
+  if (type == "identifier" || type == "shorthand_property_identifier_pattern") {
+    const auto from = ts_node_start_byte(pattern);
+    const auto to = ts_node_end_byte(pattern);
+    if (to > from && to <= source.size()) out.push_back(Local{std::string(source.substr(from, to - from)), {}});
+  } else if (type == "assignment_pattern" || type == "object_assignment_pattern") {
+    bound(field(pattern, "left"), source, out, depth + 1);
+  } else if (type == "pair_pattern") {
+    bound(field(pattern, "value"), source, out, depth + 1);
+  } else if (type == "rest_pattern" || type == "object_pattern" || type == "array_pattern") {
+    const std::uint32_t count = ts_node_named_child_count(pattern);
+    for (std::uint32_t i = 0; i < count; ++i) bound(ts_node_named_child(pattern, i), source, out, depth + 1);
+  }
+}
+
+// The locals a declaration, a parameter, a catch or a for-of or for-in declares. Their types are
+// not kept: a receiver in a script is not typed from its local (that is call resolution's).
+void script_declared(TSNode node, std::string_view source, std::vector<Local>& out) {
+  const std::string_view type = type_of(node);
+  if (type == "variable_declarator") {
+    bound(field(node, "name"), source, out, 0);
+  } else if (type == "required_parameter" || type == "optional_parameter") {
+    bound(field(node, "pattern"), source, out, 0);
+  } else if (type == "formal_parameters") {
+    // JavaScript's parameters are the patterns themselves; TypeScript's are the two above.
+    const std::uint32_t count = ts_node_named_child_count(node);
+    for (std::uint32_t i = 0; i < count; ++i) bound(ts_node_named_child(node, i), source, out, 0);
+  } else if (type == "arrow_function") {
+    bound(field(node, "parameter"), source, out, 0);  // `x => ...`, with no parentheses
+  } else if (type == "catch_clause") {
+    bound(field(node, "parameter"), source, out, 0);
+  } else if (type == "for_in_statement" && !ts_node_is_null(field(node, "kind"))) {
+    bound(field(node, "left"), source, out, 0);
+  }
+}
+
+const Grammar kScript{".", script_identifier, script_doc, kScriptClimbs, kScriptAccesses, "this", "identifier", script_declared, nullptr};
 
 bool is_function_value(std::string_view type) {
   return type == "arrow_function" || type == "function_expression" || type == "function" || type == "generator_function";

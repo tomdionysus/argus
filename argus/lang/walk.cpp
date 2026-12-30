@@ -169,7 +169,8 @@ Walk::Written Walk::on_receiver(TSNode holder, TSNode name, std::int32_t enclosi
   const std::string_view written = text(holder);
   if (written.empty() || written.size() > max_via) return {OccurrenceForm::unknown, {}};
   if (kind == _grammar.variable) {
-    if (const Local* const found = local(written, enclosing); found != nullptr) {
+    // A grammar that types no receiver from its local leaves the receiver as written.
+    if (const Local* const found = _grammar.reach != nullptr ? local(written, enclosing) : nullptr; found != nullptr) {
       std::string reached = _grammar.reach != nullptr ? _grammar.reach(found->type, arrow) : std::string();
       if (reached.empty() || reached.size() > max_via) return {OccurrenceForm::unknown, {}};
       return {OccurrenceForm::typed, std::move(reached)};

@@ -141,6 +141,25 @@ TEST(Grep, FiltersByPathAndLanguage) {
   EXPECT_EQ(w.run({.pattern = "foo", .languages = {core::Language::python}}).text, "1 match in 1 file\nsub/d.py\n  2: foo = 2\n");
 }
 
+// A hit in the comment above a definition is labelled with the definition the comment documents,
+// as show and brief attach it, not the one around both (69, Tenkai's ServerFinder.own).
+TEST(Grep, LabelsADocCommentWithWhatItDocuments) {
+  World w;
+  w.files.put(kRoot + "/lib/finder.ts",
+              "export class Finder {\n"
+              "  /** The page's own host, as wss:// */\n"
+              "  own(): string {\n"
+              "    return 'wss://'\n"
+              "  }\n"
+              "}\n");
+  const auto out = w.run({.pattern = "wss://", .paths = {"lib"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "2 matches in 1 file\nlib/finder.ts\n  2: Finder.own    /** The page's own host, as wss:// */\n"
+            "  4: Finder.own      return 'wss://'\n")
+      << out.text;
+}
+
 // Where a file has structure, each hit names the innermost definition holding it, less its
 // namespaces; a definition does not hold its own first line, and a namespace labels nothing.
 TEST(Grep, LabelsEachHitWithItsEnclosingDefinition) {

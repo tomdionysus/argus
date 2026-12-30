@@ -179,12 +179,16 @@ std::string enclosing_label(const std::vector<core::Symbol>& symbols, std::uint3
   std::uint32_t narrowest = std::numeric_limits<std::uint32_t>::max();
   for (std::size_t i = 0; i < symbols.size(); ++i) {
     const core::Span span = symbols[i].span;
-    if (symbols[i].kind == core::SymbolKind::namespace_ || span.first_line > line || (span.first_line == line && !own_line) || span.last_line < line) {
+    // The comments just above a definition are its own, as show and brief give them.
+    const std::uint32_t from = symbols[i].doc.first_line > 0 && symbols[i].doc.first_line < span.first_line ? symbols[i].doc.first_line : span.first_line;
+    const bool documents = line < span.first_line && line >= from;
+    if (symbols[i].kind == core::SymbolKind::namespace_ || (!documents && (span.first_line > line || (span.first_line == line && !own_line))) ||
+        span.last_line < line) {
       continue;
     }
     // On a tie the later, which is the more deeply nested, wins.
-    if (span.last_line - span.first_line <= narrowest) {
-      narrowest = span.last_line - span.first_line;
+    if (span.last_line - from <= narrowest) {
+      narrowest = span.last_line - from;
       best = static_cast<std::int64_t>(i);
     }
   }

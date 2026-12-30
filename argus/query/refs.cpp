@@ -197,6 +197,7 @@ bool passes(const std::vector<std::string>& paths, std::string_view path) {
 // Whose a call is: the one definition it resolves to, else the overrides it reaches through a
 // base, else the candidates it matches by name, else nothing the index defines.
 std::string whose(Resolver& resolver, Candidates& set, const Use& use) {
+  if (use.form == core::OccurrenceForm::local) return "local";  // a parameter or a local, called
   std::vector<std::size_t> resolved;
   std::vector<std::size_t> matched;
   Sure best = Sure::by_name;

@@ -390,6 +390,62 @@ TEST(Refs, ABareReceiverIsNoUnrelatedTypesField) {
   EXPECT_EQ(out.text.find("left out"), std::string::npos) << out.text;
 }
 
+// A call of a parameter or a local is the local's: never another file's definition of the name,
+// not even by name, and its callee says "local" (68 and 13, Tenkai's ServerFinder.open, whose
+// `resolve` is the parameter of the arrow given to a Promise).
+TEST(Refs, ACallOfAParameterOrALocalIsLocal) {
+  World w;
+  w.files.put(kRoot + "/lib/finder.ts",
+              "export class Finder {\n"
+              "  open(): Promise<number> {\n"
+              "    return new Promise((resolve) => {\n"
+              "      const finish = (n: number) => resolve(n)\n"
+              "      finish(1)\n"
+              "    })\n"
+              "  }\n"
+              "  each(done: () => void, ...rest: Array<() => void>): void {\n"
+              "    done()\n"
+              "    for (const step of rest) step()\n"
+              "  }\n"
+              "}\n");
+  w.files.put(kRoot + "/tools/shadows.ts",
+              "const resolve = (name: string) => name\n"
+              "const finish = () => 0\n"
+              "const done = () => 0\n"
+              "const step = () => 0\n");
+  w.files.put(kRoot + "/web/plain.js", "function later(cb, { then }) {\n  cb()\n  then()\n}\n");
+  w.files.put(kRoot + "/web/then.js", "function then() {}\nfunction cb() {}\n");
+  auto out = w.run({.target = "Finder.open", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "3 names called by Finder.open  (lib/finder.ts:2-7)\n"
+            "  Promise  3  not defined in the index\n"
+            "  resolve  4  local\n"
+            "  finish   5  local\n")
+      << out.text;
+  out = w.run({.target = "Finder.each", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.find("shadows"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("  done  9   local\n"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("  step  10  local\n"), std::string::npos) << out.text;
+  out = w.run({.target = "later", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.find("then.js"), std::string::npos) << out.text;
+  for (const char* target : {"resolve", "finish"}) {
+    out = w.run({.target = target, .kind = RefsKind::callers});
+    ASSERT_TRUE(out.ok) << out.error;
+    EXPECT_EQ(out.text.find("finder.ts"), std::string::npos) << target << "\n" << out.text;
+  }
+
+  w.files.put(kRoot + "/svc/run.cpp", "void done();\nvoid run(std::function<void()> done) {\n  done();\n}\n");
+  out = w.run({.target = "run", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 name called by run  (svc/run.cpp:2-4)\n"
+            "  done  3  local\n")
+      << out.text;
+}
+
 // A call inside a method of the same name, on a callback's parameter, is no recursion and no
 // other language's: it is in the caller lists of both definitions, by name (37, Forest Quest).
 TEST(Refs, ACallbackParameterCallIsListed) {
