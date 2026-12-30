@@ -264,9 +264,11 @@ out. A name with several definitions is not briefed: the answer lists them,
 and `Session::open` or `--path` narrows it to one.
 
 ```
-argus refs [callers | callees | implementations] [--path path] [--budget tokens] <name>
+argus refs [uses | callers | callees | implementations] [--path path] [--budget tokens] <name>
 argus refs includes [--path path] [--budget tokens] <path>
 ```
+
+The kind may also be given as `--kind callers`, as the MCP tool names it.
 
 `refs` gives the uses of a name, or with `callers` only its
 calls, grouped by file and labelled with the definition each is in. Each use

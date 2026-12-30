@@ -473,13 +473,15 @@ int show_command(World& world, const std::vector<std::string_view>& args, mcp::C
 }
 
 constexpr const char* kRefsUsage =
-    "usage: argus refs [callers | callees | implementations] [options] <name>\n"
+    "usage: argus refs [uses | callers | callees | implementations] [options] <name>\n"
     "       argus refs includes [options] <path>\n"
     "\n"
+    "  uses             every use (the default)\n"
     "  callers          only the calls\n"
     "  callees          what the name's definitions call, each with the definition the call is of\n"
     "  implementations  the types naming it as a base, or as an interface or trait they implement\n"
     "  includes         the files whose includes or imports resolve to the path\n"
+    "  --kind <kind>    the kind, as the MCP tool names it, in place of the leading word\n"
     "  --path <path>    only uses (or definitions, types, including files) under this path or glob;\n"
     "                   may be repeated\n"
     "  --budget <n>     the answer's size in tokens (default 800)\n"
@@ -496,6 +498,7 @@ int refs_command(World& world, const std::vector<std::string_view>& args, mcp::C
   query::RefsRequest request;
   std::vector<std::string_view> positional;
   std::vector<std::string_view> paths;
+  std::optional<std::string_view> kind_given;
   const auto usage = [](const char* problem) {
     std::fprintf(stderr, "argus refs: %s\n%s", problem, kRefsUsage);
     return 2;
@@ -511,15 +514,21 @@ int refs_command(World& world, const std::vector<std::string_view>& args, mcp::C
     } else if (a == "--path") {
       if (!has_value) return usage("--path takes a path");
       paths.push_back(args[++i]);
+    } else if (a == "--kind") {
+      if (!has_value || kind_given) return usage("--kind takes one kind of reference");
+      kind_given = args[++i];
     } else if (a.size() > 1 && a[0] == '-') {
       return usage("unknown option");
     } else {
       positional.push_back(a);
     }
   }
-  if (positional.size() == 2) {
-    const std::string_view kind = positional[0];
-    if (kind == "callers") {
+  if (positional.size() == 2 && kind_given) return usage("give the kind once, as a word or with --kind");
+  if (positional.size() == 2 || kind_given) {
+    const std::string_view kind = kind_given ? *kind_given : positional[0];
+    if (kind == "uses") {
+      request.kind = query::RefsKind::uses;
+    } else if (kind == "callers") {
       request.kind = query::RefsKind::callers;
     } else if (kind == "callees") {
       request.kind = query::RefsKind::callees;
@@ -528,9 +537,9 @@ int refs_command(World& world, const std::vector<std::string_view>& args, mcp::C
     } else if (kind == "includes") {
       request.kind = query::RefsKind::includes;
     } else {
-      return usage("the kind of reference is callers, callees, implementations or includes");
+      return usage("the kind of reference is uses, callers, callees, implementations or includes");
     }
-    positional.erase(positional.begin());
+    if (!kind_given) positional.erase(positional.begin());
   }
   if (positional.size() != 1) return usage(positional.empty() ? "name one thing" : "name one thing; narrow by path with --path");
   request.target = std::string(positional[0]);

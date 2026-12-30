@@ -102,6 +102,26 @@ TEST_F(SystemFilesTest, GrepTakesPathAndN) {
   EXPECT_EQ(result.out.find("a/one.txt"), std::string::npos) << result.out;
 }
 
+// refs on the command line takes the kind as the MCP tool names it, `--kind callers`, as well as
+// the leading word (Tenkai); one kind, given once.
+TEST_F(SystemFilesTest, RefsTakesKindAsTheToolNamesIt) {
+  fs::create_directories(_root + "/tree");
+  _files.write_atomic(_root + "/tree/a.cpp", "int alpha() { return 1; }\nint beta() { return alpha(); }\nint (*p)() = alpha;\n");
+  SystemProcess process;
+  const auto run = [&](const std::string& args) {
+    return process.run({"sh", "-c", "cd \"$1/tree\" && git init -q && HOME=\"$1\" exec \"$2\" refs " + args, "sh", _root, ARGUS_BINARY}, _root,
+                       std::chrono::milliseconds(20000), 4096);
+  };
+  const auto word = run("callers alpha");
+  const auto option = run("--kind callers alpha");
+  EXPECT_EQ(option.status, 0) << option.err;
+  EXPECT_EQ(option.out, word.out);
+  EXPECT_NE(option.out.find("1 call"), std::string::npos) << option.out;
+  EXPECT_EQ(run("--kind uses alpha").out, run("alpha").out);
+  EXPECT_EQ(run("--kind friends alpha").status, 2);
+  EXPECT_EQ(run("--kind callers callees alpha").status, 2) << "one kind";
+}
+
 // The design ("A running server upgrades itself"): the built binary, serving a session over a
 // pipe, finds a new binary renamed over its own, checks it, and runs it in place: the same process
 // id, every request answered once and in order, no descriptor carried across, and the store's lock
