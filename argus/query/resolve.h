@@ -50,9 +50,10 @@ std::vector<Definition> definitions_of(const store::Snapshot& snapshot, std::str
 // The definitions sharing one qualified name: a declaration and its definition, say.
 struct Candidate {
   std::string_view qualified;
-  std::string scope;                    // the qualified name less the name, without anonymous parts
-  bool member = false;                  // reached through an object or its type, never bare from outside
-  std::vector<Definition> definitions;  // in path then line order
+  std::string scope;                              // the qualified name less the name, without anonymous parts
+  bool member = false;                            // reached through an object or its type, never bare from outside
+  const store::Snapshot::Located* own = nullptr;  // the one file that can name it, where no other can
+  std::vector<Definition> definitions;            // in path then line order
 };
 
 // How many overloads a candidate's callable definitions are: those whose parameter types, as
@@ -109,6 +110,7 @@ class Resolver {
   };
 
   const std::vector<Definition>& named(std::string_view name);
+  bool module_own(const Definition& d);
   const std::vector<std::string>& ancestors(std::string_view type);
   Place place(const Use& use);
   const std::vector<std::size_t>& ending(Candidates& set, std::string_view tail);
@@ -128,6 +130,7 @@ class Resolver {
   std::map<const store::Snapshot::Located*, std::vector<core::Symbol>> _symbols;
   std::map<std::string, std::vector<Definition>, std::less<>> _named;
   std::map<std::string, bool, std::less<>> _types;
+  std::map<const store::Snapshot::Located*, bool> _modules;  // whether a file exports anything
   std::map<std::string, std::vector<std::string>, std::less<>> _ancestors;
   std::optional<std::unordered_map<std::string, std::vector<Edge>>> _bases;
   std::optional<Graph> _graph;

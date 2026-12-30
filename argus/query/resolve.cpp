@@ -294,14 +294,36 @@ bool Resolver::is_type(std::string_view qualified) {
   return _types.emplace(std::string(qualified), found).first->second;
 }
 
+// A top-level declaration of a JavaScript or TypeScript module that it does not export: no other
+// file can name it. A file is a module when it exports something.
+bool Resolver::module_own(const Definition& d) {
+  const core::Language language = d.file->record.language;
+  if (language != core::Language::javascript && language != core::Language::typescript && language != core::Language::tsx) return false;
+  if (d.symbol.parent >= 0) return false;
+  const std::string_view signature = d.symbol.signature;
+  if (signature.starts_with("export ") || signature.starts_with("declare ")) return false;
+  const auto [it, added] = _modules.emplace(d.file, false);
+  if (added) {
+    for (const core::Symbol& s : symbols(d.file)) {
+      if (s.parent < 0 && s.signature.starts_with("export ")) {
+        it->second = true;
+        break;
+      }
+    }
+  }
+  return it->second;
+}
+
 Candidates Resolver::candidates(std::string_view name) {
   Candidates set;
   // A shell function has no scope but its file, and what an anonymous namespace holds is its
   // file's own: two scripts' `log`s, or two sources' `(anonymous)::hex`, are two candidates.
   std::map<std::pair<std::string_view, std::string_view>, std::size_t> at;
   for (const Definition& d : named(name)) {
-    const bool own_file = d.file->record.language == core::Language::shell ||
-                          (c_family(d.file->record.language) && d.symbol.qualified.find("(anonymous)") != std::string_view::npos);
+    const core::Language language = d.file->record.language;
+    const bool anonymous = c_family(language) && d.symbol.qualified.find("(anonymous)") != std::string_view::npos;
+    const bool unexported = module_own(d);
+    const bool own_file = language == core::Language::shell || anonymous || unexported;
     const std::string_view file = own_file ? std::string_view(d.file->record.path) : std::string_view();
     const auto [it, added] = at.emplace(std::pair{std::string_view(d.symbol.qualified), file}, set.all.size());
     if (added) {
@@ -312,6 +334,7 @@ Candidates Resolver::candidates(std::string_view name) {
     }
     Candidate& c = set.all[it->second];
     c.definitions.push_back(d);
+    if (unexported) c.own = d.file;
     if (c.member) continue;
     if (d.symbol.kind == SymbolKind::method || d.symbol.kind == SymbolKind::field) {
       c.member = true;
@@ -678,6 +701,9 @@ std::string Resolver::receiver_type(std::string_view receiver, bool arrow, const
 Sure Resolver::judge(const Use& use, Candidates& set, std::size_t which) {
   const Candidate& c = set.all[which];
   const core::Language language = use.file->record.language;
+  if (c.own != nullptr && c.own != use.file) return Sure::ruled_out;
+  // A file holding its own declaration of the name means that one by it.
+  if (c.own == nullptr && std::any_of(set.all.begin(), set.all.end(), [&](const Candidate& o) { return o.own == use.file; })) return Sure::ruled_out;
   switch (use.form) {
     case OccurrenceForm::local:
       return Sure::ruled_out;

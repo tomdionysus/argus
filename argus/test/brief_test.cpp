@@ -161,6 +161,28 @@ TEST(Brief, AnOverrideIsInTheMethodsOwnLanguage) {
   EXPECT_EQ(out.text.find("web/session.ts"), std::string::npos) << out.text;
 }
 
+// A TypeScript module's declaration that is not exported is its file's own: the path chooses the
+// exported one, whose uses are its own file's and its importers', and the others' uses are not
+// its (Nightcap 63: three `Standing`s headlined as one).
+TEST(Brief, AModulesOwnDeclarationIsItsFilesAlone) {
+  World w;
+  w.files.put(kRoot + "/common/types.ts", "export interface Standing { x: number }\nexport interface Car extends Standing { y: number }\n");
+  w.files.put(kRoot + "/src/streets.ts", "import type { Standing } from '../common/types'\nexport function place(s: Standing): number { return s.x }\n");
+  w.files.put(
+      kRoot + "/src/build.ts",
+      "import type { Car } from '../common/types'\ninterface Standing { at: number }\nexport function cost(s: Standing, c: Car): number { return s.at }\n");
+  w.files.put(kRoot + "/tools/preview.ts", "interface Standing { z: number }\nexport const see = (s: Standing) => s.z\n");
+  const auto out = w.run({.name = "Standing", .paths = {"common/types.ts"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.substr(0, out.text.find('\n')), "Standing  interface  common/types.ts:1") << out.text;
+  EXPECT_NE(out.text.find("src/streets.ts"), std::string::npos) << out.text;
+  EXPECT_EQ(out.text.find("src/build.ts"), std::string::npos) << out.text;
+  EXPECT_EQ(out.text.find("tools/preview.ts"), std::string::npos) << out.text;
+  const auto all = w.run({.name = "Standing"});
+  ASSERT_TRUE(all.ok) << all.error;
+  EXPECT_EQ(all.definitions, 3u) << all.text;
+}
+
 // Overloads share one qualified name and the text does not tell their calls apart, so the head
 // says they are merged.
 TEST(Brief, MergedOverloadsAreSaid) {
