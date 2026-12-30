@@ -185,6 +185,13 @@ TEST(FindWords, AFallbackNeedsEveryWordOfTheName) {
   EXPECT_GT(line_with(about.text, "net/dialer.cpp:4"), 0) << about.text;
 }
 
+// The design: every piece of the name counts, so a name with a piece the index never holds (a stop
+// word, as in NoSuchThingAnywhere) finds nothing, though its other pieces are held.
+TEST(FindWords, AFallbackCountsThePiecesTheIndexDrops) {
+  World w;
+  EXPECT_EQ(w.run({.name = "NoSuchDialer"}).text, "no definition named NoSuchDialer\n");
+}
+
 // The design: a name means code, so the fallback passes over prose headings that hold its words.
 TEST(FindWords, AFallbackTakesNoHeading) {
   World w;

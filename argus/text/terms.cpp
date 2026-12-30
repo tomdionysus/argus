@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
 
 namespace argus::text {
 
@@ -70,18 +71,10 @@ std::string stem(std::string_view word) {
   return out;
 }
 
-void for_each_term(std::string_view text, const std::function<void(std::string_view)>& visit) {
-  std::string piece;
-  const auto emit = [&](std::string_view raw) {
-    if (raw.size() < min_term || raw.size() > max_term) return;
-    piece.assign(raw);
-    for (char& c : piece) {
-      if (upper(c)) c = static_cast<char>(c - 'A' + 'a');
-    }
-    if (stop_word(piece)) return;
-    piece = stem(piece);
-    if (piece.size() >= min_term) visit(piece);
-  };
+namespace {
+
+// Each run of letters in `text`, split where case changes, as it stands.
+void for_each_piece(std::string_view text, const std::function<void(std::string_view)>& emit) {
   for (std::size_t at = 0; at < text.size();) {
     if (!letter(text[at])) {
       ++at;
@@ -99,6 +92,33 @@ void for_each_term(std::string_view text, const std::function<void(std::string_v
     emit(text.substr(at, end - at));
     at = end;
   }
+}
+
+// The piece lowered, or nothing when it is no term.
+std::optional<std::string> kept(std::string_view raw) {
+  if (raw.size() < min_term || raw.size() > max_term) return std::nullopt;
+  std::string piece(raw);
+  for (char& c : piece) {
+    if (upper(c)) c = static_cast<char>(c - 'A' + 'a');
+  }
+  if (stop_word(piece)) return std::nullopt;
+  piece = stem(piece);
+  if (piece.size() < min_term) return std::nullopt;
+  return piece;
+}
+
+}  // namespace
+
+void for_each_term(std::string_view text, const std::function<void(std::string_view)>& visit) {
+  for_each_piece(text, [&](std::string_view raw) {
+    if (const auto piece = kept(raw)) visit(*piece);
+  });
+}
+
+bool every_piece_a_term(std::string_view text) {
+  bool every = true;
+  for_each_piece(text, [&](std::string_view raw) { every = every && kept(raw).has_value(); });
+  return every;
 }
 
 std::vector<std::string> terms(std::string_view text) {

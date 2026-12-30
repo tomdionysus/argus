@@ -314,7 +314,7 @@ FindOutcome find(const store::Snapshot& snapshot, const FindRequest& request) {
   }
   out.definitions = hits.size();
   // A name that finds nothing at all is looked for as a word.
-  if (!listing && !path_like && !prefix_only && scope.empty() && hits.empty() && found_files.empty()) {
+  if (!listing && !path_like && !prefix_only && scope.empty() && hits.empty() && found_files.empty() && text::every_piece_a_term(wanted)) {
     FindOutcome words = by_words(snapshot, request, wanted, "no definition named " + wanted + "; the nearest by words, not by the name: ", passes, true);
     if (words.ok && words.definitions > 0) return words;
   }

@@ -28,6 +28,9 @@ inline constexpr std::size_t max_term = 32;
 // Whether a lowered word is left out of the terms.
 bool stop_word(std::string_view word);
 
+// Whether every piece of `text` is kept as a term: none is a stop word, too short or too long.
+bool every_piece_a_term(std::string_view text);
+
 // A lowered ASCII word without its plural or verb ending. `ies` and `ied` become `y` in a word of
 // five letters or more; `es` comes
 // off after s, x, z, ch and sh; `ing`, and `ed` not after an `e`, come off; each only where three
