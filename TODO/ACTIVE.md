@@ -6,7 +6,7 @@ The design is in `TODO/2026-12-29-design.md`. Tom asked for autonomous
 development towards an installable release (2026-12-29); questions go to him
 interactively.
 
-The state (2026-12-30, 16:00Z):
+The state (2026-12-30, 16:40Z):
 - Renamed from CodeScan to Argus (Tom, 2026-12-30); the index format is
   flat, every version 1 (Tom: "we only need the current version"). Backup
   of the tree before the rename:
@@ -29,12 +29,28 @@ The state (2026-12-30, 16:00Z):
   project's own: hand-written lines in six `CLAUDE.local.md` (anghammarad,
   forestquest, corvus-hf, corvus-radioberry, SoapyHackRFDuplex,
   nightcap_example), the tracked `basemind.toml` and `.gitignore` lines,
-  epona's CLAUDE.md line 269. Tom's, outside the boundary:
-  `~/.cache/basemind`, `~/.local/share/basemind`, `~/.cache/codescan`.
+  epona's CLAUDE.md line 269: each session drops them in a "Drop
+  basemind" commit (Tom, through the LDC). `~/.cache/basemind` is deleted
+  (the LDC, at Tom's allowance). `~/.cache/codescan` is still Tom's.
+
+In progress (16:40Z): 0.1.1.
+- U1 is done on `develop` (c4883f8, 309 of 309): stores under
+  `~/.cache/argus/f<manifest>.<segment>.<structure>/`, gc sweeps every
+  format and the flat 0.1.0 layout, README "Upgrading". Commit 994cec0
+  ("Drop basemind") took the `.basemind/` gitignore line out.
+- The `argus setup claude [--remove]` verb (Q4), written but not yet
+  built: `argus/setup/claude.{h,cpp}`, tests in `argus/test/setup_test.cpp`.
+  Still to do: `mcp::write_json_indented` (two-space, as Claude Code
+  writes), `Environment::executable()` (port, system adapter by
+  `_NSGetExecutablePath` or `/proc/self/exe`, fake), both CMake lists, the
+  verb in `tools/argus.cpp` and its usage text, README step 3 and 4 to
+  "run `argus setup claude`", the version to 0.1.1.
+- Then: tests, commit, merge to `main`, tag `0.1.1`, push; tell the LDC
+  before installing anywhere (it tells the sessions); install with
+  `cmake --install` to `~/.local` and `argus setup claude`.
 
 Next, in order (Tom's answers, 2026-12-30):
-1. U1 (upgrades without trouble) and the `argus setup claude` verb (Q4),
-   cut as 0.1.1; then install it for every session here.
+1. 0.1.1 as above, then install it for every session here.
 2. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,
    then I7. Q1 and Q5 are still Tom's.
 3. Item 5's Linux run with `fuzz_project`; links between projects need
@@ -270,6 +286,12 @@ Questions for Tom, each with a recommendation:
   improvement plan before delta reads, the watcher and `history` (Q3);
   `argus-bench` with the adoption gauge first (Q2). Q1 and Q5 stay open,
   their recommendations standing until he says otherwise.
+- **`argus setup claude` edits the settings in place (2026-12-30, mine,
+  within Tom's Q4):** registration goes through `claude mcp`, never by
+  editing `~/.claude.json`; the allow rule is added to Claude Code's user
+  settings with every other member kept in order and the old file kept as
+  `settings.json.argus.bak`; settings it cannot parse are left alone and
+  the rule is given to add by hand.
 - **Registration with `alwaysLoad` (2026-12-30, mine, from the Claude Code
   docs):** tool search defers MCP tools by default, so the README
   registers with `add-json` and `"alwaysLoad": true`; the allow rule is
