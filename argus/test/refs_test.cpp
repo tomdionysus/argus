@@ -1,0 +1,703 @@
+//
+// Argus - The Code Map
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include "argus/query/refs.h"
+
+#include <gtest/gtest.h>
+
+#include "argus/index/indexer.h"
+#include "argus/lang/parser.h"
+#include "argus/test/fakes/fake_files.h"
+#include "argus/test/fakes/fakes.h"
+
+namespace argus::query {
+namespace {
+
+const std::string kRoot = "/w/r";
+
+struct World {
+  test::FakeFiles files;
+  test::FakeProcess process;
+  test::CaptureLog log;
+  index::FileSet file_set{files, process};
+  store::Store store{files, "/cache/argus/r", kRoot};
+  lang::Parser parser;
+  test::InlineExecutor executor;
+  index::Indexer indexer{
+      files, file_set, store, executor, [this](std::size_t, core::Language l, std::string_view s) { return parser.parse(l, s); }, port::Logger(log, "index")};
+
+  World() {
+    files.put(kRoot + "/net/session.h",
+              "namespace net {\n"
+              "class Session {\n"
+              " public:\n"
+              "  explicit Session(int fd);\n"
+              "  bool open(const char* peer);\n"
+              "};\n"
+              "}  // namespace net\n");
+    files.put(kRoot + "/net/dialer.cpp",
+              "#include \"net/session.h\"\n"
+              "namespace net {\n"
+              "int connect(Session& session) {\n"
+              "  session.open(\"a\");\n"
+              "  return session.open(\"b\") ? session.open(\"c\") : 0;\n"
+              "}\n"
+              "void retry(Session* s) {\n"
+              "  s->open(\"d\");\n"
+              "  auto f = &Session::open;\n"
+              "}\n"
+              "}  // namespace net\n");
+    files.put(kRoot + "/test/session_test.cpp",
+              "#include \"net/session.h\"\n"
+              "TEST(Session, OpensOnce) {\n"
+              "  net::Session session(3);\n"
+              "  EXPECT_TRUE(session.open(\"peer\"));\n"
+              "}\n");
+  }
+
+  RefsOutcome run(RefsRequest request) {
+    const auto report = indexer.refresh(kRoot, {});
+    EXPECT_TRUE(report.ok) << report.error;
+    return refs(files, kRoot, *store.snapshot(), request);
+  }
+};
+
+// The design's example: callers grouped by file, each labelled with the definition it is in, the
+// heading saying where the definition they resolve to is. Every receiver here is a Session.
+TEST(Refs, ListsCallersByName) {
+  World w;
+  const auto out = w.run({.target = "Session::open", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 5u);
+  EXPECT_EQ(out.text,
+            "5 calls to net::Session::open  (net/session.h:5)\n"
+            "net/dialer.cpp\n"
+            "  4  connect  session.open(\"a\");\n"
+            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;\n"
+            "  8  retry    s->open(\"d\");\n"
+            "test/session_test.cpp\n"
+            "  4  TEST(Session, OpensOnce)  EXPECT_TRUE(session.open(\"peer\"));\n");
+}
+
+// What a definition calls: each name, the lines it is called on, and the definition the calls
+// resolve to, which another definition of the name does not change.
+TEST(Refs, ListsCallees) {
+  World w;
+  auto out = w.run({.target = "connect", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 1u);
+  EXPECT_EQ(out.text,
+            "1 name called by net::connect  (net/dialer.cpp:3-6)\n"
+            "  open  4, 5  net/session.h:5  net::Session::open\n");
+  out = w.run({.target = "OpensOnce", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "2 names called by TEST(Session, OpensOnce)  (test/session_test.cpp:2-5)\n"
+            "  EXPECT_TRUE  4  not defined in the index\n"
+            "  open         4  net/session.h:5  net::Session::open\n");
+  w.files.put(kRoot + "/io/file.h", "struct File {\n  bool open();\n};\n");
+  out = w.run({.target = "connect", .kind = RefsKind::callees});
+  EXPECT_EQ(out.text,
+            "1 name called by net::connect  (net/dialer.cpp:3-6)\n"
+            "  open  4, 5  net/session.h:5  net::Session::open\n");
+  out = w.run({.target = "nothing", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text, "no definition named nothing\n");
+}
+
+// Every reference, calls or not, narrowed by path; an edit is seen, its old copy not.
+TEST(Refs, ListsEveryReference) {
+  World w;
+  auto out = w.run({.target = "open", .paths = {"net"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "5 references to net::Session::open  (net/session.h:5)\n"
+            "net/dialer.cpp\n"
+            "  4  connect  session.open(\"a\");\n"
+            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;\n"
+            "  8  retry    s->open(\"d\");\n"
+            "  9  retry    auto f = &Session::open;\n");
+  w.files.put(kRoot + "/net/dialer.cpp", "void retry(Session* s) {\n  s->open(\"d\");\n}\n");
+  out = w.run({.target = "open", .paths = {"net"}});
+  EXPECT_EQ(out.text,
+            "1 reference to net::Session::open  (net/session.h:5)\n"
+            "net/dialer.cpp\n"
+            "  2  retry  s->open(\"d\");\n");
+}
+
+// Nothing found is an empty answer; a scope no definition has is said, the hits still by name.
+TEST(Refs, SaysWhatItCouldNotMatch) {
+  World w;
+  auto out = w.run({.target = "nothing"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 0u);
+  EXPECT_EQ(out.text, "no references to nothing\n");
+  out = w.run({.target = "Other::open", .kind = RefsKind::callers, .paths = {"test"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to open, matched by name; no definition named Other::open\n"
+            "test/session_test.cpp\n"
+            "  4  TEST(Session, OpensOnce)  EXPECT_TRUE(session.open(\"peer\"));\n");
+  EXPECT_FALSE(w.run({.target = ""}).ok);
+}
+
+// A scoped target's heading names its definition, the receiver's type having decided; a name
+// without a scope that several definitions share is said to be so.
+TEST(Refs, SaysWhenTheNameIsShared) {
+  World w;
+  w.files.put(kRoot + "/io/file.h", "struct File {\n  bool open();\n};\n");
+  auto out = w.run({.target = "Session::open", .kind = RefsKind::callers, .paths = {"test"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to net::Session::open  (net/session.h:5)\n"
+            "test/session_test.cpp\n"
+            "  4  TEST(Session, OpensOnce)  EXPECT_TRUE(session.open(\"peer\"));\n");
+  out = w.run({.target = "open", .kind = RefsKind::callers, .paths = {"test"}});
+  EXPECT_EQ(out.text,
+            "1 call to open, which names 2 definitions\n"
+            "test/session_test.cpp\n"
+            "  4  TEST(Session, OpensOnce)  EXPECT_TRUE(session.open(\"peer\"));\n");
+}
+
+TEST(Refs, CutsAtTheBudget) {
+  World w;
+  std::string many = "void run(Session& s) {\n";
+  for (int i = 0; i < 200; ++i) many += "  s.open(\"" + std::to_string(i) + "\");\n";
+  many += "}\n";
+  w.files.put(kRoot + "/net/many.cpp", many);
+  const auto out = w.run({.target = "open", .budget = 100});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 206u);
+  // The one call in the test is among those cut, and the note says so.
+  EXPECT_NE(out.text.find("... 193 more not shown (1 in tests); narrow with a path or raise budget"), std::string::npos) << out.text;
+  EXPECT_LT(out.text.size(), 600u);
+}
+
+// Files that use and extend the World's Session, in C++ and in TypeScript.
+void add_extensions(World& w) {
+  w.files.put(kRoot + "/net/tcp.h",
+              "#include \"session.h\"\n"
+              "namespace net {\n"
+              "class Tcp : public Session {};\n"
+              "struct Udp final : net::Session, Other {};\n"
+              "class Far : public other::Session {};\n"
+              "}  // namespace net\n");
+  w.files.put(kRoot + "/web/socket.ts",
+              "import { Session } from \"../net/session\";\n"
+              "export class Socket extends Base implements Session {}\n");
+}
+
+// The types naming a name as a base or an interface, by file, each with its signature. A scoped
+// target keeps what is written without a scope and drops what is written under another.
+TEST(Refs, ListsImplementations) {
+  World w;
+  add_extensions(w);
+  auto out = w.run({.target = "Session", .kind = RefsKind::implementations});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 4u);
+  EXPECT_EQ(out.text,
+            "4 implementations of Session, matched by name; it names 2 definitions\n"
+            "net/tcp.h\n"
+            "  3  net::Tcp  class Tcp : public Session\n"
+            "  4  net::Udp  struct Udp final : net::Session, Other\n"
+            "  5  net::Far  class Far : public other::Session\n"
+            "web/socket.ts\n"
+            "  2  Socket  export class Socket extends Base implements Session\n");
+  out = w.run({.target = "net::Session", .kind = RefsKind::implementations, .paths = {"net"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "2 implementations of net::Session, matched by name  (net/session.h:2); 1 other definition has the name\n"
+            "net/tcp.h\n"
+            "  3  net::Tcp  class Tcp : public Session\n"
+            "  4  net::Udp  struct Udp final : net::Session, Other\n");
+  out = w.run({.target = "Tcp", .kind = RefsKind::implementations});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text, "no implementations of Tcp\n");
+}
+
+// The files whose includes or imports resolve to a path, one line for each, the target as
+// written. An import of a script does not name a header of the same stem.
+TEST(Refs, ListsWhatIncludesAFile) {
+  World w;
+  add_extensions(w);
+  auto out = w.run({.target = "net/session.h", .kind = RefsKind::includes});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 3u);
+  EXPECT_EQ(out.text,
+            "3 files include or import net/session.h, resolved by path\n"
+            "net/dialer.cpp:1         net/session.h\n"
+            "net/tcp.h:1              session.h\n"
+            "test/session_test.cpp:1  net/session.h\n");
+  out = w.run({.target = "net/session.h", .kind = RefsKind::includes, .paths = {"test"}});
+  EXPECT_EQ(out.text,
+            "1 file includes or imports net/session.h, resolved by path\n"
+            "test/session_test.cpp:1  net/session.h\n");
+  out = w.run({.target = "net/tcp.h", .kind = RefsKind::includes});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text, "no file includes or imports net/tcp.h\n");
+  out = w.run({.target = "net/none.h", .kind = RefsKind::includes});
+  EXPECT_EQ(out.text, "no file includes or imports net/none.h; it is not in the index\n");
+}
+
+// Each language looks for what it includes or imports its own way: beside the file, then from the
+// directories above it. What a build or a package manager would add is not guessed at.
+TEST(Refs, ResolvesIncludesByPath) {
+  using core::Language;
+  using core::RelationKind;
+  struct Case {
+    Language language;
+    const char* from;
+    RelationKind kind;
+    const char* target;
+    const char* path;
+    bool resolves;
+  };
+  const Case cases[] = {
+      {Language::cpp, "net/pool.cpp", RelationKind::include, "session.h", "net/session.h", true},
+      {Language::cpp, "net/pool.cpp", RelationKind::include, "net/session.h", "net/session.h", true},
+      {Language::cpp, "src/a.cpp", RelationKind::include, "../include/x.h", "include/x.h", true},
+      {Language::cpp, "a.cpp", RelationKind::include, "session.h", "lib/net/session.h", true},
+      {Language::c, "a.c", RelationKind::include, "ession.h", "net/session.h", false},
+      {Language::cpp, "a.cpp", RelationKind::include, "vector", "vector.h", false},
+      {Language::typescript, "web/a.ts", RelationKind::import, "./b", "web/b.ts", true},
+      {Language::typescript, "web/a.ts", RelationKind::import, "./b.js", "web/b.ts", true},
+      {Language::javascript, "web/a.js", RelationKind::import, "../lib", "lib/index.js", true},
+      {Language::tsx, "web/a.tsx", RelationKind::import, "./types", "web/types.d.ts", true},
+      {Language::typescript, "web/a.ts", RelationKind::import, "react", "node_modules/react/index.js", false},
+      {Language::typescript, "web/a.ts", RelationKind::import, "./b", "web/b.h", false},
+      {Language::typescript, "web/a.ts", RelationKind::import, "./b", "web/bc.ts", false},
+      {Language::python, "pkg/a.py", RelationKind::import, "pkg.b", "pkg/b.py", true},
+      {Language::python, "x.py", RelationKind::import, "pkg", "src/pkg/__init__.py", true},
+      {Language::python, "pkg/sub/a.py", RelationKind::import, ".b", "pkg/sub/b.py", true},
+      {Language::python, "pkg/sub/a.py", RelationKind::import, "..c", "pkg/c.py", true},
+      {Language::python, "pkg/sub/a.py", RelationKind::import, "..", "pkg/__init__.py", true},
+      {Language::python, "pkg/sub/a.py", RelationKind::import, ".b", "b.py", false},
+      {Language::python, "pkg/a.py", RelationKind::import, "os", "pkg/os_util.py", false},
+      {Language::rust, "src/lib.rs", RelationKind::include, "net", "src/net.rs", true},
+      {Language::rust, "src/lib.rs", RelationKind::include, "net", "src/net/mod.rs", true},
+      {Language::rust, "src/net.rs", RelationKind::include, "tcp", "src/net/tcp.rs", true},
+      {Language::rust, "src/net/mod.rs", RelationKind::include, "tcp", "src/net/tcp.rs", true},
+      {Language::rust, "src/net.rs", RelationKind::include, "tcp", "src/tcp.rs", false},
+      {Language::rust, "src/main.rs", RelationKind::import, "crate::net::tcp::Stream", "src/net/tcp.rs", true},
+      {Language::rust, "src/main.rs", RelationKind::import, "crate::net::Stream", "src/net.rs", true},
+      {Language::rust, "src/main.rs", RelationKind::import, "std::fmt", "src/fmt.rs", false},
+      {Language::shell, "bin/run.sh", RelationKind::include, "lib/common.sh", "lib/common.sh", true},
+      {Language::shell, "bin/run.sh", RelationKind::include, "common.sh", "bin/common.sh", true},
+      {Language::shell, "bin/run.sh", RelationKind::include, "$DIR/env.sh", "bin/env.sh", true},
+      {Language::shell, "bin/run.sh", RelationKind::include, "${HERE}/../lib/a.sh", "lib/a.sh", true},
+      {Language::shell, "x.sh", RelationKind::include, "/etc/profile", "etc/profile", false},
+      {Language::shell, "bin/run.sh", RelationKind::include, "~/.local", "bin/.local", false},
+  };
+  for (const Case& c : cases) {
+    EXPECT_EQ(include_resolves(c.language, c.from, c.kind, c.target, c.path), c.resolves) << c.from << ": " << c.target << " -> " << c.path;
+  }
+}
+
+// Another type with an `open`, a free function of the name, and one file that uses all three.
+void add_rivals(World& w) {
+  w.files.put(kRoot + "/io/file.h",
+              "namespace io {\n"
+              "struct File {\n"
+              "  bool open();\n"
+              "};\n"
+              "bool open(const char* path);\n"
+              "}  // namespace io\n");
+  w.files.put(kRoot + "/io/copy.cpp",
+              "#include \"io/file.h\"\n"
+              "#include \"net/session.h\"\n"
+              "namespace io {\n"
+              "bool copy(File& from, net::Session* to) {\n"
+              "  auto other = make();\n"
+              "  from.open();\n"
+              "  to->open(\"x\");\n"
+              "  other.open();\n"
+              "  return io::open(\"p\");\n"
+              "}\n"
+              "}  // namespace io\n");
+}
+
+// The design: a use is resolved by the scope rules where they can decide and is otherwise matched
+// by name, each hit marked as one or the other. A call on a receiver of the target's type is the
+// target's; one on another known type, or through another scope, is left out and counted; one on
+// a receiver whose type is not written is matched by name only, and listed apart.
+TEST(Refs, ResolvesACallByItsReceiver) {
+  World w;
+  add_rivals(w);
+  auto out = w.run({.target = "Session::open", .kind = RefsKind::callers, .paths = {"io"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 2u);
+  EXPECT_EQ(out.text,
+            "1 call to net::Session::open  (net/session.h:5); 1 more matched by name only; 2 calls to other `open`s left out\n"
+            "io/copy.cpp\n"
+            "  7  copy  to->open(\"x\");\n"
+            "matched by name only:\n"
+            "io/copy.cpp\n"
+            "  8  copy  other.open();\n");
+  out = w.run({.target = "File::open", .kind = RefsKind::callers, .paths = {"io"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to io::File::open  (io/file.h:3); 1 more matched by name only; 2 calls to other `open`s left out\n"
+            "io/copy.cpp\n"
+            "  6  copy  from.open();\n"
+            "matched by name only:\n"
+            "io/copy.cpp\n"
+            "  8  copy  other.open();\n");
+}
+
+void add_tcp(World& w) {
+  w.files.put(kRoot + "/net/tcp.h",
+              "#include \"session.h\"\n"
+              "namespace net {\n"
+              "class Tcp : public Session {\n"
+              " public:\n"
+              "  bool open(const char* peer);\n"
+              "  bool again() { return open(\"e\"); }\n"
+              "};\n"
+              "}  // namespace net\n");
+}
+
+// A call through a base is a call of the method the receiver's type declares, and `callees` names
+// that one. It reaches an override only if the call is dispatched, which the text does not say:
+// the override's callers hold it apart, marked, after the calls that are surely its own. The
+// override hides the base's method inside the deriving class.
+TEST(Refs, MarksACallThroughABase) {
+  World w;
+  add_tcp(w);
+  auto out = w.run({.target = "connect", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 name called by net::connect  (net/dialer.cpp:3-6)\n"
+            "  open  4, 5  net/session.h:5  net::Session::open\n");
+  out = w.run({.target = "Tcp::open", .kind = RefsKind::callers, .paths = {"net"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 5u);
+  EXPECT_EQ(out.text,
+            "1 call to net::Tcp::open  (net/tcp.h:5); 4 more through a base\n"
+            "net/tcp.h\n"
+            "  6  Tcp  bool again() { return open(\"e\"); }\n"
+            "through a base:\n"
+            "net/dialer.cpp\n"
+            "  4  connect  session.open(\"a\");\n"
+            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;\n"
+            "  8  retry    s->open(\"d\");\n");
+  out = w.run({.target = "Tcp::open", .kind = RefsKind::callers, .paths = {"net/dialer.cpp"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "no calls to net::Tcp::open  (net/tcp.h:5); 4 through a base\n"
+            "net/dialer.cpp\n"
+            "  4  connect  session.open(\"a\");\n"
+            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;\n"
+            "  8  retry    s->open(\"d\");\n");
+  out = w.run({.target = "Session::open", .kind = RefsKind::callers, .paths = {"net/tcp.h"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 0u);
+  EXPECT_EQ(out.text, "no calls to net::Session::open  (net/session.h:5); 1 call to another `open` left out\n");
+}
+
+// A member a type inherits and does not declare again is its base's: a call on the deriving type
+// resolves to the base's definition, and one on a type that declares its own does not.
+TEST(Refs, ResolvesAnInheritedMember) {
+  World w;
+  add_tcp(w);
+  w.files.put(kRoot + "/net/udp.h",
+              "#include \"tcp.h\"\n"
+              "namespace net {\n"
+              "class Udp : public Session {\n"
+              " public:\n"
+              "  int port();\n"
+              "  bool again() { return open(\"z\"); }\n"
+              "};\n"
+              "void send(Udp& u, Tcp& t) {\n"
+              "  u.open(\"x\");\n"
+              "  t.open(\"y\");\n"
+              "}\n"
+              "}  // namespace net\n");
+  auto out = w.run({.target = "Session::open", .kind = RefsKind::callers, .paths = {"net/udp.h"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "2 calls to net::Session::open  (net/session.h:5); 1 call to another `open` left out\n"
+            "net/udp.h\n"
+            "  6  Udp   bool again() { return open(\"z\"); }\n"
+            "  9  send  u.open(\"x\");\n");
+  out = w.run({.target = "Tcp::open", .kind = RefsKind::callers, .paths = {"net/udp.h"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to net::Tcp::open  (net/tcp.h:5); 2 calls to other `open`s left out\n"
+            "net/udp.h\n"
+            "  10  send  t.open(\"y\");\n");
+}
+
+// A free function is never called through a receiver, so those calls are another `open`'s; a
+// qualifier that ends its scope resolves it.
+TEST(Refs, ResolvesAFreeFunctionByItsQualifier) {
+  World w;
+  add_rivals(w);
+  const auto out = w.run({.target = "io::open", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 1u);
+  EXPECT_EQ(out.text,
+            "1 call to io::open  (io/file.h:5); 8 calls to other `open`s left out\n"
+            "io/copy.cpp\n"
+            "  9  copy  return io::open(\"p\");\n");
+}
+
+// `this` is the type the use is in, and a field's declared type is its receiver's.
+TEST(Refs, ResolvesThroughThisAndAField) {
+  World w;
+  add_rivals(w);
+  w.files.put(kRoot + "/net/pool.h",
+              "#include \"session.h\"\n"
+              "#include \"io/file.h\"\n"
+              "namespace net {\n"
+              "class Pool {\n"
+              " public:\n"
+              "  bool open(int n);\n"
+              "  bool start() { return this->open(1); }\n"
+              "  bool dial() { return _session.open(\"p\"); }\n"
+              "  bool spill() { return _file->open(); }\n"
+              " private:\n"
+              "  Session _session;\n"
+              "  io::File* _file;\n"
+              "};\n"
+              "}  // namespace net\n");
+  auto out = w.run({.target = "Pool::open", .kind = RefsKind::callers, .paths = {"net/pool.h"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to net::Pool::open  (net/pool.h:6); 2 calls to other `open`s left out\n"
+            "net/pool.h\n"
+            "  7  Pool  bool start() { return this->open(1); }\n");
+  out = w.run({.target = "Session::open", .kind = RefsKind::callers, .paths = {"net/pool.h"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to net::Session::open  (net/session.h:5); 2 calls to other `open`s left out\n"
+            "net/pool.h\n"
+            "  8  Pool  bool dial() { return _session.open(\"p\"); }\n");
+  out = w.run({.target = "File::open", .kind = RefsKind::callers, .paths = {"net/pool.h"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to io::File::open  (io/file.h:3); 2 calls to other `open`s left out\n"
+            "net/pool.h\n"
+            "  9  Pool  bool spill() { return _file->open(); }\n");
+}
+
+// A receiver of a type the index does not define, and that the language's library does, is no
+// definition of ours.
+TEST(Refs, LeavesOutALibraryType) {
+  World w;
+  w.files.put(kRoot + "/tally.cpp",
+              "#include <set>\n"
+              "struct Tally {\n"
+              "  int count();\n"
+              "};\n"
+              "int total(std::set<int>& seen, Tally& tally) {\n"
+              "  int n = seen.count(1);\n"
+              "  return n + tally.count();\n"
+              "}\n");
+  const auto out = w.run({.target = "Tally::count", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to Tally::count  (tally.cpp:3); 1 call to another `count` left out\n"
+            "tally.cpp\n"
+            "  7  total  return n + tally.count();\n");
+}
+
+// `using X = Y` is followed to the type it names.
+TEST(Refs, FollowsAnAlias) {
+  World w;
+  add_rivals(w);
+  w.files.put(kRoot + "/net/link.h",
+              "#include \"session.h\"\n"
+              "namespace net {\n"
+              "using Link = Session;\n"
+              "bool ring(Link& link) {\n"
+              "  return link.open(\"q\");\n"
+              "}\n"
+              "}  // namespace net\n");
+  auto out = w.run({.target = "Session::open", .kind = RefsKind::callers, .paths = {"net/link.h"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to net::Session::open  (net/session.h:5)\n"
+            "net/link.h\n"
+            "  5  ring  return link.open(\"q\");\n");
+  out = w.run({.target = "File::open", .kind = RefsKind::callers, .paths = {"net/link.h"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text, "no calls to io::File::open  (io/file.h:3); 1 call to another `open` left out\n");
+}
+
+// Two definitions a qualifier fits alike: the one the use's file includes is meant.
+TEST(Refs, DecidesBetweenRivalsByWhatTheFileIncludes) {
+  World w;
+  w.files.put(kRoot + "/a/util.h", "namespace a {\nnamespace util {\nbool open(const char* path);\n}\n}\n");
+  w.files.put(kRoot + "/b/util.h", "namespace b {\nnamespace util {\nbool open(const char* path);\n}\n}\n");
+  w.files.put(kRoot + "/use.cpp",
+              "#include \"a/util.h\"\n"
+              "namespace a {\n"
+              "bool go() {\n"
+              "  return util::open(\"x\");\n"
+              "}\n"
+              "}\n");
+  auto out = w.run({.target = "a::util::open", .kind = RefsKind::callers, .paths = {"use.cpp"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to a::util::open  (a/util.h:3)\n"
+            "use.cpp\n"
+            "  4  go  return util::open(\"x\");\n");
+  out = w.run({.target = "b::util::open", .kind = RefsKind::callers, .paths = {"use.cpp"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text, "no calls to b::util::open  (b/util.h:3); 1 call to another `open` left out\n");
+}
+
+// A bare call to a free function: the definition in the scope around the call, else the one the
+// file includes; with both included, or neither, the text does not say.
+TEST(Refs, ResolvesABareCallByScopeAndIncludes) {
+  World w;
+  w.files.put(kRoot + "/a/log.h", "namespace a {\nvoid emit(int level);\n}\n");
+  w.files.put(kRoot + "/b/log.h", "namespace b {\nvoid emit(int level);\n}\n");
+  w.files.put(kRoot + "/one.cpp", "#include \"a/log.h\"\nusing namespace a;\nvoid one() {\n  emit(1);\n}\n");
+  w.files.put(kRoot + "/both.cpp", "#include \"a/log.h\"\n#include \"b/log.h\"\nvoid both() {\n  emit(2);\n}\n");
+  w.files.put(kRoot + "/none.cpp", "void none() {\n  emit(3);\n}\n");
+  w.files.put(kRoot + "/within.cpp", "#include \"a/log.h\"\n#include \"b/log.h\"\nnamespace b {\nvoid within() {\n  emit(4);\n}\n}\n");
+  auto out = w.run({.target = "a::emit", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 4u);
+  EXPECT_EQ(out.text,
+            "1 call to a::emit  (a/log.h:2); 3 more matched by name only\n"
+            "one.cpp\n"
+            "  4  one  emit(1);\n"
+            "matched by name only:\n"
+            "both.cpp\n"
+            "  4  both  emit(2);\n"
+            "none.cpp\n"
+            "  2  none  emit(3);\n"
+            "within.cpp\n"
+            "  5  within  emit(4);\n");
+  out = w.run({.target = "b::emit", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to b::emit  (b/log.h:2); 2 more matched by name only; 1 call to another `emit` left out\n"
+            "within.cpp\n"
+            "  5  within  emit(4);\n"
+            "matched by name only:\n"
+            "both.cpp\n"
+            "  4  both  emit(2);\n"
+            "none.cpp\n"
+            "  2  none  emit(3);\n");
+}
+
+// `callees` says which definition each call is of, a row for each; where the text does not
+// decide, the candidates it could be.
+TEST(Refs, NamesTheCandidatesOfACallMatchedByName) {
+  World w;
+  add_rivals(w);
+  const auto out = w.run({.target = "copy", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "2 names called by io::copy  (io/copy.cpp:4-10)\n"
+            "  make  5  not defined in the index\n"
+            "  open  6  io/file.h:3  io::File::open\n"
+            "  open  7  net/session.h:5  net::Session::open\n"
+            "  open  8  by name: io/file.h:3  io::File::open; net/session.h:5  net::Session::open\n"
+            "  open  9  io/file.h:5  io::open\n");
+}
+
+// A cut answer keeps the resolved hits: those matched by name only come last, whatever their path.
+TEST(Refs, CutsTheHitsMatchedByNameFirst) {
+  World w;
+  std::string many = "void run() {\n  auto s = make();\n";
+  for (int i = 0; i < 200; ++i) many += "  s.open(\"" + std::to_string(i) + "\");\n";
+  many += "}\n";
+  w.files.put(kRoot + "/a/many.cpp", many);
+  const auto out = w.run({.target = "Session::open", .kind = RefsKind::callers, .budget = 150});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 205u);
+  EXPECT_EQ(out.text.find("5 calls to net::Session::open  (net/session.h:5); 200 more matched by name only\n"), 0u) << out.text;
+  EXPECT_NE(out.text.find("  8  retry    s->open(\"d\");\n"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("  4  TEST(Session, OpensOnce)  EXPECT_TRUE(session.open(\"peer\"));\n"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("more not shown; narrow with a path or raise budget"), std::string::npos) << out.text;
+  EXPECT_LT(out.text.size(), 900u);
+}
+
+// `::open` is the global scope's, never a member: not the method it is called in, and the global
+// definition when the index has one.
+TEST(Refs, AGlobalNameIsNoMember) {
+  World w;
+  w.files.put(kRoot + "/net/session.cpp",
+              "#include \"session.h\"\n"
+              "namespace net {\n"
+              "bool Session::open(const char* peer) {\n"
+              "  int fd = ::open(peer);\n"
+              "  return fd > 0 && open(peer);\n"
+              "}\n"
+              "}  // namespace net\n");
+  auto out = w.run({.target = "Session::open", .kind = RefsKind::callers, .paths = {"net/session.cpp"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to net::Session::open  (net/session.cpp:3, net/session.h:5); 1 call to another `open` left out\n"
+            "net/session.cpp\n"
+            "  5  Session::open  return fd > 0 && open(peer);\n");
+  out = w.run({.target = "Session::open", .kind = RefsKind::callees, .paths = {"net/session.cpp"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 name called by net::Session::open  (net/session.cpp:3-6)\n"
+            "  open  4  not defined in the index\n"
+            "  open  5  net/session.cpp:3  net::Session::open\n");
+  w.files.put(kRoot + "/posix.h", "int open(const char* path);\n");
+  out = w.run({.target = "Session::open", .kind = RefsKind::callees, .paths = {"net/session.cpp"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 name called by net::Session::open  (net/session.cpp:3-6)\n"
+            "  open  4  posix.h:1  open\n"
+            "  open  5  net/session.cpp:3  net::Session::open\n");
+}
+
+// The project's own code first, then its tests, then vendored code, each in path order, so that
+// a cut drops the hits that matter least.
+TEST(Refs, ListsOwnCodeBeforeTestsAndVendoredCode) {
+  World w;
+  w.files.put(kRoot + "/a_test.cpp", "#include \"net/session.h\"\nvoid check(net::Session& s) {\n  s.open(\"t\");\n}\n");
+  w.files.put(kRoot + "/third_party/lib/use.cpp", "#include \"net/session.h\"\nvoid vend(net::Session& s) {\n  s.open(\"v\");\n}\n");
+  w.files.put(kRoot + "/zed/last.cpp", "#include \"net/session.h\"\nvoid last(net::Session& s) {\n  s.open(\"z\");\n}\n");
+  const auto out = w.run({.target = "Session::open", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 8u);
+  const std::vector<std::string> order = {"\nnet/dialer.cpp\n", "\nzed/last.cpp\n", "\na_test.cpp\n", "\ntest/session_test.cpp\n",
+                                          "\nthird_party/lib/use.cpp\n"};
+  std::size_t last = 0;
+  for (const auto& file : order) {
+    const auto at = out.text.find(file);
+    ASSERT_NE(at, std::string::npos) << file << out.text;
+    EXPECT_GT(at, last) << file << out.text;
+    last = at;
+  }
+
+  const auto includes = w.run({.target = "net/session.h", .kind = RefsKind::includes});
+  ASSERT_TRUE(includes.ok) << includes.error;
+  EXPECT_EQ(includes.text,
+            "5 files include or import net/session.h, resolved by path\n"
+            "net/dialer.cpp:1           net/session.h\n"
+            "zed/last.cpp:1             net/session.h\n"
+            "a_test.cpp:1               net/session.h\n"
+            "test/session_test.cpp:1    net/session.h\n"
+            "third_party/lib/use.cpp:1  net/session.h\n");
+}
+
+// A cut that falls only on tests says so: every call in the project's own code was shown.
+TEST(Refs, SaysWhereTheHitsItCutStand) {
+  World w;
+  std::string many = "#include \"net/session.h\"\nvoid check(net::Session& s) {\n";
+  for (int i = 0; i < 40; ++i) many += "  s.open(\"t" + std::to_string(i) + "\");\n";
+  w.files.put(kRoot + "/a_test.cpp", many + "}\n");
+  const auto out = w.run({.target = "Session::open", .kind = RefsKind::callers, .budget = 50});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 45u);
+  EXPECT_NE(out.text.find("net/dialer.cpp\n"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("s->open(\"d\");"), std::string::npos) << out.text;
+  EXPECT_TRUE(out.text.ends_with(" more not shown, all in tests; narrow with a path or raise budget\n")) << out.text;
+}
+
+}  // namespace
+}  // namespace argus::query

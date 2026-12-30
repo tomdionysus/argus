@@ -1,0 +1,316 @@
+# Argus - The Code Map
+
+Argus is a code search engine for coding agents. One binary, `argus`,
+answers the questions an agent otherwise spends grep and Read calls on: what is
+in this project, where is this defined, show me it, who uses it, where does this
+text appear, what changed here. Every answer fits a token budget, names the
+enclosing symbol of each hit, and is read from an index that is brought up to
+date before the answer is given.
+
+It serves its tools over MCP on stdio, which any agent host can register, and
+the same verbs on the command line, which any agent with a shell can run.
+
+Status: in development, towards 0.1.0. What works today is `argus --version`;
+`argus index` (also `argus status`), which builds the index of the
+repository it runs in, or brings it up to date, and says what it holds (files
+by kind and language, definitions, uses of names) and what was left out; the
+verbs below, from the command line; and
+`argus mcp`, which serves `map`, `find`, `show`, `brief`, `refs` and
+`grep` as MCP tools; and `argus statusline`, a status line for Claude Code. `history`
+is not built yet.
+
+`find`, `grep` and `refs` list the project's own code first, then its tests,
+then vendored code, each in path order, so an answer cut at its budget keeps
+what matters most; the closing line counts what was cut and says how much of
+it stands in tests and in vendored code ("22 more not shown, all in tests").
+A file stands by its path alone. Vendored: under a directory named
+`third_party`, `third-party`, `thirdparty`, `3rdparty`, `vendor`, `vendored`
+or `node_modules`. A test: under `test`, `tests`, `testing`, `__tests__`,
+`spec` or `specs`, or a file named `test_*`, `*_test`, `*_tests`, `*_spec`,
+`*_unittest`, `*.test.*`, `*.spec.*` or `conftest`.
+
+```
+argus grep [-i] [-F] [-C n] [--lang name] [--budget tokens] <pattern> [path...]
+```
+
+`grep` refreshes the index, reads only the files its trigrams admit, and
+answers with matches grouped by file under a token budget (800 by default),
+each labelled with the definition that holds it where the file has structure.
+Paths and globs narrow it; with none it covers the directory it runs in.
+
+```
+argus map [--budget tokens] [file | directory]
+```
+
+`map` gives a file's outline: each definition with its line span and
+signature, indented under what encloses it. Every structured language has
+one (see Languages), as do Markdown (headings and their sections) and CMake
+(functions, macros, targets, options); a cut outline keeps the outer levels that fit. A body a macro names,
+such as GoogleTest's `TEST(Suite, Name) { ... }`, is listed and labelled by
+the whole call and found by its last argument.
+
+Given a directory, or nothing (the directory it runs in; at the root, the
+project), `map` gives the tree: its files by language, then each
+subdirectory with its file count and each file with its language and symbol
+count, both with their principal symbols, the outermost definitions, types
+first, then functions, then values, the most used first. Over the budget it
+gives up the deepest files first, then the deepest directories.
+A vendored tree is one line, its files counted and its directories named
+(`third_party/  vendored, 134 files: tree-sitter/, ...`); `map` of the tree
+itself, or of a directory inside it, gives it in full.
+
+Where the project has an LLMS.yaml at its root, `map` of the project starts
+with what it says: the project's name, kind, status, version and
+description, then its components, each with its path, name and description,
+and whether the index holds anything there. In the tree each component's
+directory or file is marked with its name (`net/  27 files: ...
+[Network]`), and `map` of a component's directory names it after the
+heading. The file is read when `map` answers, so it is never stale, and
+what it says is shown as data. A file that does not parse is one line,
+`LLMS.yaml: not read: line 90: illegal map value`, and the tree follows.
+
+```
+argus find [--kind kind] [--lang name] [--path path] [--budget tokens] <name>
+argus find --about <words> [--kind kind] [--lang name] [--path path] [--budget tokens]
+argus find (--kind kind | --path path) [--lang name] [--budget tokens]
+```
+
+`find` says where a name is defined: whole names first, ignoring case, then
+names beginning with it, then close matches; `name*` asks for the beginning,
+and `Scope::name` narrows by the qualified name. Files of that name follow.
+
+`find --about "retry backoff"` finds definitions by what they are about. It
+ranks each definition by the words of its name (weighted most), its
+comments, its enclosing scopes and its body, with identifiers split into
+words and endings stemmed (`retrying` meets `retry`). Each file counts too,
+by its path and the lines no definition holds. Definitions that hold every
+word come first. The heading counts the matches, how many weaker ones it
+left out, and any word that nothing holds. A name of several words is
+taken as words, and so is a plain name that finds nothing, which the answer
+says. With neither a name nor words, `find` lists the definitions of a kind
+or under a path; a language alone is refused as too wide.
+
+```
+argus show [--path path] [--budget tokens] <name | path:line | path:first-last>
+```
+
+`show` gives source: each definition of a name with the comments above it,
+bodies before declarations, or a span of lines with the definition that
+holds them.
+
+```
+argus brief [--path path] [--budget tokens] <name>
+```
+
+`brief` gives what to know before changing a definition, in one answer in
+place of a `find`, a `show` and two or three `refs`:
+
+```
+net::Session::open  method  net/session.cpp:3-6, net/session.h:7
+  bool open(const char* peer)
+  // Opens the session to `peer`.
+  // False if it is already open.
+callers: 5 calls; 1 more matched by name only; 3 calls to other `open`s left out
+  io/copy.cpp  copy 7
+  net/dialer.cpp  connect 4, 5; retry 8
+calls:
+  log    not defined in the index
+  check  net/session.cpp:7  net::Session::check
+overridden in:
+  net/tcp.h:5  net::Tcp::open
+tests: 1 call
+  test/session_test.cpp  TEST(Session, OpensOnce) 4
+```
+
+The heading names its places; then its signature and the comment above it,
+four lines at most, never its body (`show` gives that). The calls are judged
+as `refs` judges them. Those resolved to the definition are listed, a file a
+line, under the definitions they stand in, with their line numbers; those
+through a base type or matched by name only are counted in the section's
+heading, and `refs callers` lists them. The calls in tests stand apart,
+under `tests`. `callers: none` and `tests: none` are said. A type, a field
+or a constant has `used in`, counting every use, in place of `callers` and
+`calls`, and a type has `implemented by`; a type and its own constructors
+are briefed as one. A member has `overrides` and `overridden in`, by the
+bases the index holds. The budget is shared among the sections, a short one
+taking only what it needs, and a section cut short says how many it left
+out. A name with several definitions is not briefed: the answer lists them,
+and `Session::open` or `--path` narrows it to one.
+
+```
+argus refs [callers | callees | implementations] [--path path] [--budget tokens] <name>
+argus refs includes [--path path] [--budget tokens] <path>
+```
+
+`refs` gives the uses of a name, or with `callers` only its
+calls, grouped by file and labelled with the definition each is in. Each use
+is judged against the definitions the target names, by what is written: the
+declared type of its receiver, its qualifier, the definition it stands in,
+and the files its file includes or imports. The answer gives the uses
+resolved to the target first, then, under `matched by name only:`, those the
+text could not decide (a receiver declared `auto`, say), and its heading
+counts the uses of other definitions of the name, which it leaves out:
+
+```
+1 call to net::Session::open  (net/session.h:5); 1 more matched by name only; 2 calls to other `open`s left out
+```
+
+A member a type inherits and does not declare again is its base's, so a
+use on the deriving type resolves to the base's definition. A use on a base
+type reaches an override only where the call is dispatched, which the text
+does not say: an override's answer lists those apart, under `through a
+base:`, between the resolved and those matched by name only. A name with no
+scope takes the best judgement over every definition of it; a name the index
+does not define is matched by name alone, and the heading says so. Nothing
+here is a compiler: overloads, templates and argument-dependent lookup are
+not followed, and an include is resolved by its path.
+
+With `callees` it gives, for each definition of the name (narrowed by
+`--path` or a scoped name), the names called inside it, with the lines each
+is called on and the definition the calls resolve to; where the text cannot
+decide, `by name:` and the candidates; or "not defined in the index".
+
+With `implementations` it gives the classes, structs, interfaces and impls
+that name it as a base or an interface, by file, each with its signature;
+the base is matched by its last part, and a scoped name on both sides must
+agree. With `includes` it gives each include, import, `mod` or `source` in
+the structured languages that names the file at the path (given from the
+current directory), resolved by path alone as the language would look for
+it: beside the file, then as a path from any directory of the tree. Search
+paths a build sets and a package's own modules are not known, so a bare
+JavaScript specifier names no file.
+
+Paths in the answer are relative to the root. Finding nothing is a success
+("no matches", exit 0); a pattern it cannot parse exits 2 and says why. The
+plan is in `TODO/ACTIVE.md`.
+
+```
+argus gc
+argus gc ~/src/old-project
+```
+
+`gc` removes the indexes of roots that no longer exist, of roots no command
+has used for 30 days, and any a writer left before its first manifest; an
+index another process is writing is left. Given roots, it removes their
+indexes and no others.
+
+## Where it keeps things
+
+The index of a root (the nearest git root, or the directory itself) lives in
+`$XDG_CACHE_HOME/argus/` or `~/.cache/argus/`, one directory per root;
+nothing is written into the repository. The configuration, which need not
+exist, is `~/.config/argus/config.yaml`:
+
+```yaml
+exclude: [vendor]            # excluded under every root
+max_files: 200000            # the bound on a root's file set
+roots:
+  /path/to/big/repository:
+    exclude: [third_party, build/fetch]
+```
+
+## Languages
+
+Definitions and references: C, C++, JavaScript with JSX, TypeScript with TSX,
+Rust, Python, and shell (sh, bash, zsh, all read with the Bash grammar).
+Outlines: Markdown and CMake. Full-text search covers every other text file;
+binary files are left out.
+
+Names are qualified as each language writes them: `Session.send` in
+JavaScript, TypeScript and Python, `net::Session::open` in C, C++ and Rust.
+A Rust `impl` is named by its type. Signatures keep `export`, `declare` and
+decorators; a definition's lines start at its attributes or decorators, with
+its doc comment above them. In JavaScript and TypeScript a variable counts
+as a definition when it holds a function or is exported; every command a
+shell script runs counts as a call.
+
+## By hand, in Claude Code
+
+With `argus` on the `PATH`, a line that starts with `!` at Claude Code's
+prompt runs it in the session, from the project's directory, and its answer
+lands in the conversation:
+
+```
+! argus index
+! argus find Session::open
+! argus brief Session::open
+! argus refs callers Session::open
+! argus grep -i "retry after" src
+```
+
+No command has to be run first: every verb brings the index up to date
+before it answers, and `index` does only that.
+
+## MCP
+
+```
+argus mcp
+```
+
+serves one session over MCP on stdin and stdout, newline-delimited JSON-RPC
+2.0 (protocol versions 2025-06-18, 2025-03-26 and 2024-11-05), until the
+client closes the stream; logs go to stderr. Its tools are the verbs above,
+with their options as arguments: `map` {path}, `find` {name, about, kind, lang,
+path}, `show` {target, path}, `brief` {name, path}, `refs` {target, kind,
+path} and `grep`
+{pattern, literal, ignore_case, context, lang, path}, each with an optional
+`budget` in tokens. `kind`, `lang` and `path` take a string or an array of
+them. Paths are taken from the directory the server was started in, as the
+command line takes them from its own. Every call brings the index up to date
+first. A question that cannot be answered (a path outside the project, a
+pattern that does not parse) is the tool's error, with the reason; an
+argument a tool does not take is refused as invalid params.
+
+To register it with Claude Code for every project:
+
+```
+claude mcp add --scope user argus -- argus mcp
+```
+
+Each server keeps a record of its calls beside the index
+(`<store>/sessions/<pid>`), naming the process that started it: the Claude
+Code session. Records of earlier days are removed when a server starts.
+
+## Status line
+
+```
+argus statusline
+```
+
+reads the JSON Claude Code gives a status line command on stdin and prints
+two lines, such as:
+
+```
+Opus 5.5 · argus · develop · 38% context
+argus · 271 files indexed · 3 calls this session · 3 today
+```
+
+The second says whether the project has an index ("no index yet" until the
+first call makes it), the calls this session's server has answered ("not
+serving this session" when none runs), and the calls every session has made
+on this project today. It refreshes nothing and writes nothing; it finds its
+session's record as the one whose parent is its own nearest ancestor. To use
+it in one project, in that project's `.claude/settings.local.json`:
+
+```
+{ "statusLine": { "type": "command", "command": "argus statusline", "refreshInterval": 10 } }
+```
+
+## Building
+
+Needs a C++20 compiler, CMake 3.24 or later, Ninja, yaml-cpp, and GoogleTest for
+the tests. tree-sitter and its grammars are vendored in `third_party/`.
+
+```
+cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DARGUS_BUILD_TESTING=ON
+cmake --build build/release
+./build/release/argus_tests
+cmake --install build/release
+```
+
+On macOS with MacPorts, add `-DCMAKE_PREFIX_PATH=/opt/local`.
+
+## Licence
+
+GNU GPLv3; see `LICENSE`. The vendored code keeps its own licences, listed in
+`third_party/README.md`.

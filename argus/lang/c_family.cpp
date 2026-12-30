@@ -1,0 +1,417 @@
+//
+// Argus - The Code Map
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "argus/lang/parser.h"
+#include "argus/lang/types.h"
+#include "argus/lang/walk.h"
+
+namespace argus::lang {
+
+namespace {
+
+using core::SymbolKind;
+
+bool is_specifier(std::string_view type) {
+  return type == "class_specifier" || type == "struct_specifier" || type == "union_specifier" || type == "enum_specifier";
+}
+
+bool c_identifier(std::string_view type, std::string_view, const char*) {
+  return type == "identifier" || type == "field_identifier" || type == "type_identifier" || type == "namespace_identifier";
+}
+
+bool c_doc(std::string_view type, std::string_view) { return type == "comment"; }
+
+// A call where the name is what is called: `f(x)`, `o.f(x)`, `p->f(x)`, `N::f(x)`, `f<T>(x)`.
+constexpr Climb kCClimbs[] = {
+    {"call_expression", "function", true}, {"field_expression", "field", false}, {"qualified_identifier", "name", false}, {"template_function", "name", false}};
+
+// How a name is reached: `o.f`, `p->f`, `N::f`, the name of `f<T>`, and `.f = 1` in an initialiser.
+constexpr Access kCAccesses[] = {{"field_expression", "field", "argument", AccessKind::member}, {"qualified_identifier", "name", "scope", AccessKind::scope},
+                                 {"template_function", "name", nullptr, AccessKind::wrap},      {"template_method", "name", nullptr, AccessKind::wrap},
+                                 {"template_type", "name", nullptr, AccessKind::wrap},          {"field_designator", nullptr, nullptr, AccessKind::loose}};
+
+TSNode inner_declarator(TSNode node) {
+  const TSNode inner = field(node, "declarator");
+  if (!ts_node_is_null(inner)) return inner;
+  // A reference or parenthesized declarator names no field: its declarator is its last named child.
+  const std::uint32_t count = ts_node_named_child_count(node);
+  return count == 0 ? TSNode{} : ts_node_named_child(node, count - 1);
+}
+
+std::string_view text_of(TSNode node, std::string_view source) {
+  const std::uint32_t begin = ts_node_start_byte(node);
+  const std::uint32_t end = ts_node_end_byte(node);
+  return begin > end || end > source.size() ? std::string_view() : source.substr(begin, end - begin);
+}
+
+// The locals a declaration in a body, a parameter or a range-for declares, each with its type as
+// written and a `*` where its declarator points. A function declared, or a pointer to one, is none.
+void c_declared(TSNode node, std::string_view source, std::vector<Local>& out) {
+  const std::string_view type = type_of(node);
+  if (type != "declaration" && type != "parameter_declaration" && type != "optional_parameter_declaration" && type != "for_range_loop") return;
+  const TSNode written = field(node, "type");
+  if (ts_node_is_null(written)) return;
+  std::string_view base = text_of(written, source);
+  if (base.size() > max_via) base = {};
+  const std::uint32_t count = ts_node_child_count(node);
+  for (std::uint32_t i = 0; i < count && out.size() < max_locals; ++i) {
+    const char* const field_name = ts_node_field_name_for_child(node, i);
+    if (field_name == nullptr || std::strcmp(field_name, "declarator") != 0) continue;
+    TSNode declarator = ts_node_child(node, i);
+    bool pointer = false;
+    for (std::size_t depth = 0; depth < max_nesting && !ts_node_is_null(declarator); ++depth) {
+      const std::string_view kind = type_of(declarator);
+      if (kind == "pointer_declarator") {
+        pointer = true;
+      } else if (kind == "function_declarator") {
+        declarator = TSNode{};
+        break;
+      } else if (kind != "init_declarator" && kind != "reference_declarator" && kind != "array_declarator" && kind != "parenthesized_declarator" &&
+                 kind != "attributed_declarator") {
+        break;
+      }
+      declarator = inner_declarator(declarator);
+    }
+    if (ts_node_is_null(declarator)) continue;
+    if (type_of(declarator) == "identifier") {
+      out.push_back(Local{std::string(text_of(declarator, source)), base.empty() ? std::string() : std::string(base) + (pointer ? "*" : "")});
+    } else if (type_of(declarator) == "structured_binding_declarator") {
+      const std::uint32_t names = ts_node_named_child_count(declarator);
+      for (std::uint32_t k = 0; k < names && out.size() < max_locals; ++k) {
+        const TSNode name = ts_node_named_child(declarator, k);
+        if (type_of(name) == "identifier") out.push_back(Local{std::string(text_of(name, source)), {}});
+      }
+    }
+  }
+}
+
+std::string c_reach(std::string_view type, bool arrow) { return reached_type(core::Language::cpp, type, arrow); }
+
+const Grammar kCFamily{"::", c_identifier, c_doc, kCClimbs, kCAccesses, "this", "identifier", c_declared, c_reach};
+
+// A walk of a C or C++ syntax tree, collecting definitions. Function bodies are not entered:
+// what is defined inside one is not part of the file's map.
+class CFamily : public Walk {
+ public:
+  CFamily(TSParser* parser, std::string_view source, core::Structure& out) : Walk(kCFamily, source, out), _parser(parser) {}
+
+  void visit(TSNode node, std::size_t depth, std::int32_t parent, const std::string& scope, bool in_type) {
+    if (depth > max_nesting || ts_node_is_null(node)) return;
+    const std::string_view type = type_of(node);
+    if (type == "ERROR" && parent < 0 && recover(node, depth)) return;
+    if (type == "translation_unit" || type == "declaration_list" || type == "field_declaration_list" || type == "linkage_specification" || type == "ERROR" ||
+        type.starts_with("preproc_if") || type.starts_with("preproc_el") || type == "export_declaration") {
+      children(node, depth, parent, scope, in_type, std::nullopt);
+    } else if (type == "template_declaration") {
+      children(node, depth, parent, scope, in_type, ts_node_start_point(node).row);
+    } else {
+      definition(node, depth, parent, scope, in_type, std::nullopt);
+    }
+  }
+
+ private:
+  // tree-sitter's recovery from a break at file scope can fold the definitions after it into the
+  // error. Read what ends before the next line that starts in column 0, then parse again from that
+  // line to the end of the error, as a file of its own. Each pass starts at least a line further
+  // on, and all of them together read no more than the file again.
+  bool recover(TSNode error, std::size_t depth) {
+    const std::uint32_t begin = ts_node_start_byte(error);
+    const std::uint32_t end = std::min<std::uint32_t>(ts_node_end_byte(error), static_cast<std::uint32_t>(_source.size()));
+    std::uint32_t row = ts_node_start_point(error).row;
+    std::uint32_t restart = 0;
+    for (std::uint32_t i = begin; i + 1 < end; ++i) {
+      if (_source[i] != '\n') continue;
+      ++row;
+      const unsigned char next = static_cast<unsigned char>(_source[i + 1]);
+      if (std::isalpha(next) != 0 || next == '_' || next == '#') {
+        restart = i + 1;
+        break;
+      }
+    }
+    if (restart == 0 || end - restart > _source.size() - _reparsed) return false;
+    _reparsed += end - restart;
+    const std::uint32_t count = ts_node_named_child_count(error);
+    for (std::uint32_t i = 0; i < count; ++i) {
+      const TSNode child = ts_node_named_child(error, i);
+      if (ts_node_end_byte(child) <= restart) visit(child, depth + 1, -1, "", false);
+    }
+    const TSRange range{TSPoint{row, 0}, ts_node_end_point(error), restart, end};
+    if (!ts_parser_set_included_ranges(_parser, &range, 1)) return true;
+    TSTree* tree = ts_parser_parse_string(_parser, nullptr, _source.data(), static_cast<std::uint32_t>(_source.size()));
+    ts_parser_set_included_ranges(_parser, nullptr, 0);
+    if (tree == nullptr) return true;
+    visit(ts_tree_root_node(tree), depth + 1, -1, "", false);
+    ts_tree_delete(tree);
+    return true;
+  }
+
+  void children(TSNode node, std::size_t depth, std::int32_t parent, const std::string& scope, bool in_type, Row first_row) {
+    const std::uint32_t count = ts_node_named_child_count(node);
+    for (std::uint32_t i = 0; i < count; ++i) {
+      const TSNode child = ts_node_named_child(node, i);
+      if (first_row) {
+        definition(child, depth + 1, parent, scope, in_type, first_row);
+      } else {
+        visit(child, depth + 1, parent, scope, in_type);
+      }
+    }
+  }
+
+  void definition(TSNode node, std::size_t depth, std::int32_t parent, const std::string& scope, bool in_type, Row first_row) {
+    const std::string_view type = type_of(node);
+    if (type == "namespace_definition") {
+      const TSNode name = field(node, "name");
+      const std::string named = ts_node_is_null(name) ? "(anonymous)" : std::string(text(name));
+      const std::int32_t self = add(SymbolKind::namespace_, named, qualify(scope, named), "namespace " + named, node, first_row, parent);
+      children(field(node, "body"), depth, self, qualify(scope, named), false, std::nullopt);
+    } else if (is_specifier(type)) {
+      specifier(node, node, depth, parent, scope, first_row);
+    } else if (type == "function_definition") {
+      function(node, depth, parent, scope, in_type, first_row);
+    } else if (type == "declaration" || type == "field_declaration") {
+      declaration(node, depth, parent, scope, in_type, first_row);
+    } else if (type == "type_definition") {
+      type_definition(node, depth, parent, scope, first_row);
+    } else if (type == "alias_declaration" || type == "concept_definition") {
+      const TSNode name = field(node, "name");
+      if (ts_node_is_null(name)) return;
+      const std::string named(text(name));
+      add(type == "alias_declaration" ? SymbolKind::alias : SymbolKind::type, named, qualify(scope, named), one_line(text(node)), node, first_row, parent);
+    } else if (type == "preproc_def" || type == "preproc_function_def") {
+      const TSNode name = field(node, "name");
+      if (ts_node_is_null(name)) return;
+      std::string_view line = text(node);
+      line = line.substr(0, line.find('\n'));
+      if (line.ends_with('\\')) line.remove_suffix(1);
+      const std::string named(text(name));
+      add(SymbolKind::macro, named, named, one_line(line), node, first_row, parent);
+    } else if (type == "preproc_include") {
+      const TSNode path = field(node, "path");
+      if (!ts_node_is_null(path)) relate(core::RelationKind::include, unquote(path), -1, node);
+    } else if (type == "template_declaration" || type == "ERROR" || type == "linkage_specification") {
+      visit(node, depth + 1, parent, scope, in_type);
+    }
+  }
+
+  // Each base in a class's base clause, as written, without a trailing template argument list.
+  void bases(TSNode node, std::int32_t self) {
+    const std::uint32_t count = ts_node_named_child_count(node);
+    for (std::uint32_t i = 0; i < count; ++i) {
+      const TSNode clause = ts_node_named_child(node, i);
+      if (type_of(clause) != "base_class_clause") continue;
+      const std::uint32_t n = ts_node_named_child_count(clause);
+      for (std::uint32_t k = 0; k < n; ++k) {
+        const TSNode base = ts_node_named_child(clause, k);
+        const std::string_view kind = type_of(base);
+        if (kind != "type_identifier" && kind != "qualified_identifier" && kind != "template_type") continue;
+        relate(core::RelationKind::base, without_arguments(base), self, base);
+      }
+    }
+  }
+
+  // A class, struct, union or enum with a body. `outer` is the declaration it is the type of,
+  // which gives its span and the start of its signature.
+  void specifier(TSNode node, TSNode outer, std::size_t depth, std::int32_t parent, const std::string& scope, Row first_row) {
+    const TSNode body = field(node, "body");
+    if (ts_node_is_null(body)) return;
+    const std::string_view type = type_of(node);
+    const SymbolKind kind = type == "class_specifier"    ? SymbolKind::class_
+                            : type == "struct_specifier" ? SymbolKind::struct_
+                            : type == "union_specifier"  ? SymbolKind::union_
+                                                         : SymbolKind::enum_;
+    const TSNode name = field(node, "name");
+    std::int32_t self = parent;
+    std::string inner = scope;
+    if (!ts_node_is_null(name)) {
+      const std::string named(text(name));
+      inner = qualify(scope, named);
+      self = add(kind, named, inner, one_line(between(ts_node_start_byte(outer), ts_node_start_byte(body))), outer, first_row, parent);
+      if (self >= 0) bases(node, self);
+    }
+    if (kind == SymbolKind::enum_) {
+      const std::uint32_t count = ts_node_named_child_count(body);
+      for (std::uint32_t i = 0; i < count; ++i) {
+        const TSNode e = ts_node_named_child(body, i);
+        if (type_of(e) != "enumerator") continue;
+        const std::string named(text(field(e, "name")));
+        add(SymbolKind::constant, named, qualify(inner, named), one_line(text(e)), e, std::nullopt, self);
+      }
+      return;
+    }
+    children(body, depth, self, inner, true, std::nullopt);
+  }
+
+  void function(TSNode node, std::size_t depth, std::int32_t parent, const std::string& scope, bool in_type, Row first_row) {
+    (void)depth;
+    const TSNode declarator = function_declarator(field(node, "declarator"));
+    if (ts_node_is_null(declarator)) return;
+    std::string qualifier;
+    std::string named = name_of(field(declarator, "declarator"), qualifier);
+    if (named.empty()) return;
+    std::string qualified = qualify(qualify(scope, qualifier), named);
+    if (!in_type && qualifier.empty() && ts_node_is_null(field(node, "type")) && macro_like(named)) {
+      // TEST(Suite, Name) { ... }: called by the whole call, found by its last argument.
+      qualified = qualify(scope, one_line(text(declarator)));
+      const TSNode parameters = field(declarator, "parameters");
+      const std::uint32_t n = ts_node_is_null(parameters) ? 0 : ts_node_named_child_count(parameters);
+      if (n > 0) {
+        const std::string last = one_line(text(ts_node_named_child(parameters, n - 1)));
+        if (!last.empty() && std::all_of(last.begin(), last.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }))
+          named = last;
+      }
+    }
+    // The signature ends before the body, or before the member initialisers when there are any.
+    TSNode body = field(node, "body");
+    const std::uint32_t count = ts_node_named_child_count(node);
+    for (std::uint32_t i = 0; i < count; ++i) {
+      const TSNode child = ts_node_named_child(node, i);
+      if (type_of(child) == "field_initializer_list") {
+        body = child;
+        break;
+      }
+    }
+    const std::string signature = ts_node_is_null(body) ? one_line(text(node)) : one_line(between(ts_node_start_byte(node), ts_node_start_byte(body)));
+    const SymbolKind kind = (in_type || !qualifier.empty()) ? SymbolKind::method : SymbolKind::function;
+    add(kind, named, qualified, signature, node, first_row, parent);
+  }
+
+  void declaration(TSNode node, std::size_t depth, std::int32_t parent, const std::string& scope, bool in_type, Row first_row) {
+    const TSNode type = field(node, "type");
+    if (!ts_node_is_null(type) && is_specifier(type_of(type))) specifier(type, node, depth, parent, scope, first_row);
+    const bool constant = holds_qualifier(node, "const") || holds_qualifier(node, "constexpr");
+    const std::uint32_t count = ts_node_child_count(node);
+    for (std::uint32_t i = 0; i < count; ++i) {
+      const char* field_name = ts_node_field_name_for_child(node, i);
+      if (field_name == nullptr || std::strcmp(field_name, "declarator") != 0) continue;
+      const TSNode declarator = ts_node_child(node, i);
+      const TSNode function = function_declarator(declarator);
+      std::string qualifier;
+      if (!ts_node_is_null(function)) {
+        const std::string named = name_of(field(function, "declarator"), qualifier);
+        if (named.empty()) continue;
+        const SymbolKind kind = (in_type || !qualifier.empty()) ? SymbolKind::method : SymbolKind::function;
+        add(kind, named, qualify(qualify(scope, qualifier), named), one_line(text(node)), node, first_row, parent);
+        continue;
+      }
+      const std::string named = name_of(innermost(declarator), qualifier);
+      if (named.empty()) continue;
+      const SymbolKind kind = in_type ? SymbolKind::field : constant ? SymbolKind::constant : SymbolKind::variable;
+      add(kind, named, qualify(qualify(scope, qualifier), named), one_line(text(node)), node, first_row, parent);
+    }
+  }
+
+  void type_definition(TSNode node, std::size_t depth, std::int32_t parent, const std::string& scope, Row first_row) {
+    const TSNode type = field(node, "type");
+    std::string signature = one_line(text(node));
+    if (!ts_node_is_null(type) && is_specifier(type_of(type))) {
+      specifier(type, node, depth, parent, scope, first_row);
+      const TSNode body = field(type, "body");
+      if (!ts_node_is_null(body)) {
+        signature = one_line(std::string(between(ts_node_start_byte(node), ts_node_start_byte(body))) + "{...}" +
+                             std::string(between(ts_node_end_byte(body), ts_node_end_byte(node))));
+      }
+    }
+    const std::uint32_t count = ts_node_child_count(node);
+    for (std::uint32_t i = 0; i < count; ++i) {
+      const char* field_name = ts_node_field_name_for_child(node, i);
+      if (field_name == nullptr || std::strcmp(field_name, "declarator") != 0) continue;
+      std::string qualifier;
+      const std::string named = name_of(innermost(ts_node_child(node, i)), qualifier);
+      if (!named.empty()) add(SymbolKind::type, named, qualify(scope, named), signature, node, first_row, parent);
+    }
+  }
+
+  // The function declarator under pointers, references and parentheses, or a null node.
+  static TSNode function_declarator(TSNode node) {
+    for (std::size_t i = 0; i < max_nesting && !ts_node_is_null(node); ++i) {
+      const std::string_view type = type_of(node);
+      if (type == "function_declarator") return node;
+      if (type != "pointer_declarator" && type != "reference_declarator" && type != "parenthesized_declarator" && type != "attributed_declarator") break;
+      node = inner_declarator(node);
+    }
+    return TSNode{};
+  }
+
+  // The name under every declarator wrapper: init, pointer, reference, array, function.
+  static TSNode innermost(TSNode node) {
+    for (std::size_t i = 0; i < max_nesting && !ts_node_is_null(node); ++i) {
+      const std::string_view type = type_of(node);
+      if (type != "init_declarator" && type != "pointer_declarator" && type != "reference_declarator" && type != "array_declarator" &&
+          type != "parenthesized_declarator" && type != "attributed_declarator" && type != "function_declarator") {
+        return node;
+      }
+      node = inner_declarator(node);
+    }
+    return TSNode{};
+  }
+
+  // The plain name of a declarator's name node, with what qualifies it (`net::Session`) apart.
+  std::string name_of(TSNode node, std::string& qualifier) {
+    for (std::size_t i = 0; i < max_nesting && !ts_node_is_null(node); ++i) {
+      const std::string_view type = type_of(node);
+      if (type == "qualified_identifier") {
+        const TSNode scope = field(node, "scope");
+        if (!ts_node_is_null(scope)) qualifier = qualify(qualifier, std::string(text(scope)));
+        node = field(node, "name");
+      } else if (type == "template_function" || type == "template_method") {
+        node = field(node, "name");
+      } else if (type == "identifier" || type == "field_identifier" || type == "type_identifier" || type == "destructor_name" || type == "operator_name" ||
+                 type == "operator_cast") {
+        return one_line(text(node));
+      } else {
+        return {};
+      }
+    }
+    return {};
+  }
+
+  bool holds_qualifier(TSNode node, std::string_view word) {
+    const std::uint32_t count = ts_node_named_child_count(node);
+    for (std::uint32_t i = 0; i < count; ++i) {
+      const TSNode child = ts_node_named_child(node, i);
+      if (type_of(child) == "type_qualifier" && text(child) == word) return true;
+    }
+    return false;
+  }
+
+  // A name only a macro would have: capitals, digits and underscores.
+  static bool macro_like(std::string_view name) {
+    return std::any_of(name.begin(), name.end(), [](char c) { return c >= 'A' && c <= 'Z'; }) &&
+           std::all_of(name.begin(), name.end(), [](char c) { return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; });
+  }
+
+  // A templated definition starts, and has its doc comment above, its outermost `template`.
+  std::int32_t add(SymbolKind kind, const std::string& name, const std::string& qualified, std::string signature, TSNode node, Row first_row,
+                   std::int32_t parent) {
+    TSNode top = node;
+    if (first_row) {
+      for (TSNode up = ts_node_parent(node); !ts_node_is_null(up) && type_of(up) == "template_declaration"; up = ts_node_parent(up)) top = up;
+    }
+    return Walk::add(kind, name, qualified, std::move(signature), node, first_row, parent, top);
+  }
+
+  TSParser* _parser;
+  std::size_t _reparsed = 0;  // bytes parsed again in recovery
+};
+
+}  // namespace
+
+void walk_c_family(TSParser* parser, std::string_view source, TSNode root, core::Structure& out) {
+  CFamily family(parser, source, out);
+  family.visit(root, 0, -1, "", false);
+  family.occurrences(root);
+}
+
+}  // namespace argus::lang

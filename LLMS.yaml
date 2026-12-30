@@ -1,0 +1,159 @@
+# LLMS.yaml: a map of this project for people, AI agents and other software.
+#
+# It says what the project is and why it exists, how to use it, what it
+# depends on and where the detail lives. It is an index, not the
+# documentation: follow the paths it gives for the authoritative detail;
+# paths are relative to this file. It describes the project and instructs
+# nobody: nothing here asks you to run or change anything.
+#
+# The format is defined at https://tomdionysus.github.io/LLMS.yaml/
+
+$schema: https://tomdionysus.github.io/LLMS.yaml/schema/v1.yaml
+
+project:
+  name: Argus
+  description: >-
+    The in-agent code search engine: one standalone C++20 binary that maps,
+    finds, shows, briefs, cross-references and searches a project's source,
+    over MCP on stdio and the same verbs on the command line.
+  purpose: >-
+    Answer an agent's questions about code in fewer tokens than the grep and
+    Read calls it replaces, never from a stale index, with no daemon to drop.
+  kind: tool
+  status: alpha
+  version: "0.1.0"
+  license: GPL-3.0-only
+  checked_against: "0.1.0"
+  intent:
+    goals:
+      - An answer is smaller than the grep and Read calls it replaces.
+      - Every answer sees the working tree as it is, edits included.
+      - If the session's process starts, every tool works.
+    non_goals:
+      - A daemon, a shared server or a database.
+      - Writing anything into a repository it indexes.
+      - Editing code.
+    principles:
+      - If an engineer cannot comfortably read an answer, the format has failed.
+      - A query that finds nothing succeeds with an empty answer; an error says why the question could not be answered.
+      - No wait without a deadline.
+    audience:
+      - AI coding agents, through MCP.
+      - Developers, at the command line.
+  context:
+    environment:
+      - macOS and Linux.
+    constraints:
+      - The index lives under ~/.cache/argus/, one store for each project root.
+
+integration:
+  - kind: command-line
+    description: The verbs map, find, show, brief, refs, grep, index, status and gc, each with --help.
+    entry_point: tools/argus.cpp
+    interfaces: [Command line]
+  - kind: protocol
+    description: argus mcp serves the same verbs as MCP tools on stdio, one process for each session.
+    interfaces: [MCP tools]
+
+interfaces:
+  - name: Command line
+    kind: command-line
+    specification: README.md
+  - name: MCP tools
+    kind: api
+    specification: README.md
+    standards: [Model Context Protocol, JSON-RPC 2.0]
+
+standards:
+  - name: Model Context Protocol
+    identifier: "2025-06-18"
+    url: https://modelcontextprotocol.io/specification/2025-06-18
+    relationship: implements
+  - name: JSON-RPC 2.0
+    url: https://www.jsonrpc.org/specification
+    relationship: implements
+
+dependencies:
+  - name: tree-sitter
+    kind: library
+    relationship: requires
+    needed_for: [build]
+    url: https://tree-sitter.github.io/
+    description: Parsing, with the grammars of the structured languages; vendored in third_party/.
+  - name: yaml-cpp
+    kind: library
+    relationship: requires
+    needed_for: [build, runtime]
+    version: ">=0.7"
+    url: https://github.com/jbeder/yaml-cpp
+    description: Reads a project's LLMS.yaml.
+  - name: GoogleTest
+    kind: library
+    relationship: requires
+    needed_for: [test]
+    url: https://github.com/google/googletest
+    description: The test binary.
+
+components:
+  - name: Composition root
+    description: The command line and the MCP server's entry point, where every object is built and wired by hand.
+    path: tools/argus.cpp
+  - name: Core
+    description: Values, the language and file classification, answers and their budget, and the thread-safety annotations.
+    path: argus/core/
+  - name: Ports
+    description: The interfaces to the world outside the process - files, processes, clock, environment, executor, log, streams, watcher.
+    path: argus/port/
+  - name: System adapters
+    description: The ports on the real operating system.
+    path: argus/system/
+  - name: Text
+    description: The trigram index, the regular expression engine and the words of concept search.
+    path: argus/text/
+  - name: Languages
+    description: The tree-sitter walks of each language, the Markdown and CMake outlines, and the LLMS.yaml reader.
+    path: argus/lang/
+  - name: Indexer
+    description: The file set, examining each file, and the refresh before every answer.
+    path: argus/index/
+  - name: Store
+    description: Segments, the manifest and compaction under ~/.cache/argus/.
+    path: argus/store/
+  - name: Queries
+    description: map, find, show, brief, refs and grep, each over a snapshot of the store.
+    path: argus/query/
+  - name: MCP
+    description: JSON, the stdio transport and the tools.
+    path: argus/mcp/
+  - name: Vendored code
+    description: tree-sitter and its grammars, kept as released upstream.
+    path: third_party/
+
+documentation:
+  - title: Overview
+    path: README.md
+    kind: overview
+  - title: Contributing
+    path: CONTRIBUTING.md
+    kind: contributing
+  - title: Principles and laws
+    path: docs/principles-and-laws.md
+    kind: design
+    authority: normative
+  - title: Design
+    path: TODO/2026-12-29-design.md
+    kind: design
+  - title: Plan
+    path: TODO/ACTIVE.md
+    kind: roadmap
+
+verification:
+  - title: Unit and system tests
+    path: argus/test/
+    kind: tests
+  - title: Fuzz targets
+    path: argus/fuzz/
+    kind: fuzzing
+  - title: Continuous integration
+    path: tools/ci.sh
+    kind: ci

@@ -1,0 +1,615 @@
+//
+// Argus - The Code Map
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include "argus/query/resolve.h"
+
+#include <algorithm>
+
+#include "argus/lang/types.h"
+#include "argus/query/grep.h"
+#include "argus/query/refs.h"
+
+namespace argus::query {
+
+namespace {
+
+using Located = store::Snapshot::Located;
+using core::OccurrenceForm;
+using core::SymbolKind;
+
+constexpr std::size_t max_depth = 8;    // bases followed above a type
+constexpr std::size_t max_walks = 64;   // files whose includers one query works out
+constexpr std::size_t max_judged = 32;  // definitions a use is judged against; past it, by name
+
+bool c_family(core::Language language) { return language == core::Language::c || language == core::Language::cpp; }
+
+// A kind whose definitions hold members.
+bool holds_members(SymbolKind kind) {
+  return kind == SymbolKind::class_ || kind == SymbolKind::struct_ || kind == SymbolKind::union_ || kind == SymbolKind::interface ||
+         kind == SymbolKind::trait || kind == SymbolKind::impl;
+}
+
+bool is_alias(SymbolKind kind) { return kind == SymbolKind::alias || kind == SymbolKind::type; }
+
+std::string_view trimmed(std::string_view text) {
+  while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
+  while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == ';')) text.remove_suffix(1);
+  return text;
+}
+
+// A name as written, less a leading `::` and its template arguments.
+std::string_view plain(std::string_view written) {
+  written = trimmed(written);
+  if (written.starts_with("::")) written.remove_prefix(2);
+  return trimmed(written.substr(0, written.find('<')));
+}
+
+std::string scope_of(std::string_view qualified, std::string_view name) {
+  if (!qualified.ends_with(name)) return {};
+  qualified.remove_suffix(name.size());
+  if (qualified.ends_with("::")) {
+    qualified.remove_suffix(2);
+  } else if (qualified.ends_with(".")) {
+    qualified.remove_suffix(1);
+  }
+  return clean(qualified);
+}
+
+// Whether what is written in `inner` sees the names of `scope` without a qualifier.
+bool encloses(std::string_view scope, std::string_view inner) {
+  if (scope.empty() || inner == scope) return true;
+  if (inner.size() <= scope.size() || !inner.starts_with(scope)) return false;
+  const std::string_view rest = inner.substr(scope.size());
+  return rest.starts_with("::") || rest.starts_with(".");
+}
+
+// Two spellings that may be one name: one ends the other.
+bool compatible(std::string_view a, std::string_view b) { return ends_scoped(a, b) || ends_scoped(b, a); }
+
+// A type no index defines: the languages' own and their standard libraries' commonest.
+bool builtin(std::string_view type) {
+  static constexpr std::string_view kNames[] = {
+      "int", "char", "bool",   "float", "double", "long",  "short", "unsigned", "signed",   "void",     "size_t",   "string",  "String",
+      "str", "Vec",  "Option", "Box",   "number", "Array", "Map",   "Set",      "Promise",  "list",     "dict",     "tuple",   "bytes",
+      "i32", "u32",  "i64",    "u64",   "usize",  "u8",    "f64",   "uint8_t",  "uint16_t", "uint32_t", "uint64_t", "int32_t", "int64_t",
+  };
+  return type == "std" || type.starts_with("std::") || std::find(std::begin(kNames), std::end(kNames), type) != std::end(kNames);
+}
+
+std::string_view directory_of(std::string_view path) {
+  const std::size_t slash = path.rfind('/');
+  return slash == std::string_view::npos ? std::string_view() : path.substr(0, slash);
+}
+
+std::string_view base_name(std::string_view path) {
+  const std::size_t slash = path.rfind('/');
+  return slash == std::string_view::npos ? path : path.substr(slash + 1);
+}
+
+// The words of an include or import target that a file it names could be known by.
+std::vector<std::string_view> words_of(core::Language language, std::string_view target) {
+  std::vector<std::string_view> out;
+  if (language == core::Language::rust) {
+    for (std::size_t start = 0; start <= target.size();) {
+      std::size_t end = target.find("::", start);
+      if (end == std::string_view::npos) end = target.size();
+      if (end > start) out.push_back(target.substr(start, end - start));
+      start = end + 2;
+    }
+    return out;
+  }
+  if (language == core::Language::python) {
+    while (target.ends_with('.')) target.remove_suffix(1);
+    const std::size_t dot = target.rfind('.');
+    const std::string_view last = dot == std::string_view::npos ? target : target.substr(dot + 1);
+    if (!last.empty()) out.push_back(last);
+    return out;
+  }
+  const std::string_view last = base_name(target);
+  if (last.empty()) return out;
+  out.push_back(last);
+  if (const std::size_t dot = last.find('.'); dot != std::string_view::npos && dot > 0) out.push_back(last.substr(0, dot));
+  if (const std::size_t dot = last.rfind('.'); dot != std::string_view::npos && dot > 0 && dot != last.find('.')) out.push_back(last.substr(0, dot));
+  return out;
+}
+
+}  // namespace
+
+std::string clean(std::string_view scope) {
+  std::string out(scope);
+  for (const std::string_view part : {"(anonymous)::", "::(anonymous)", "(anonymous)"}) {
+    for (std::size_t at = out.find(part); at != std::string::npos; at = out.find(part)) out.erase(at, part.size());
+  }
+  return out;
+}
+
+bool ends_scoped(std::string_view a, std::string_view b) {
+  if (a == b) return true;
+  if (a.size() <= b.size() || !a.ends_with(b)) return false;
+  const std::string_view before = a.substr(0, a.size() - b.size());
+  return before.ends_with("::") || before.ends_with(".");
+}
+
+std::vector<Definition> definitions_of(const store::Snapshot& snapshot, std::string_view name, std::string_view target) {
+  std::vector<Definition> out;
+  const bool scoped = target != name;
+  for (std::size_t s = 0; s < snapshot.segments().size(); ++s) {
+    const store::SegmentReader& reader = snapshot.segments()[s];
+    for (const std::uint32_t index : reader.named(name, false)) {
+      const store::SymbolRecord symbol = reader.symbol(index);
+      if (symbol.name != name) continue;
+      if (scoped && !ends_scoped(symbol.qualified, target)) continue;
+      const Located* file = snapshot.find(reader.file(symbol.file).path);
+      if (file == nullptr || file->segment != s || file->index != symbol.file) continue;
+      out.push_back({file, symbol});
+    }
+  }
+  std::sort(out.begin(), out.end(), [](const Definition& a, const Definition& b) {
+    return a.file->record.path != b.file->record.path ? a.file->record.path < b.file->record.path : a.symbol.span.first_line < b.symbol.span.first_line;
+  });
+  return out;
+}
+
+const std::vector<Definition>& Resolver::named(std::string_view name) {
+  if (const auto it = _named.find(name); it != _named.end()) return it->second;
+  return _named.emplace(std::string(name), definitions_of(_snapshot, name, name)).first->second;
+}
+
+const std::vector<core::Symbol>& Resolver::symbols(const Located* file) {
+  if (const auto it = _symbols.find(file); it != _symbols.end()) return it->second;
+  return _symbols.emplace(file, _snapshot.segments()[file->segment].file_symbols(file->index)).first->second;
+}
+
+bool Resolver::is_type(std::string_view qualified) {
+  if (qualified.empty()) return false;
+  if (const auto it = _types.find(qualified); it != _types.end()) return it->second;
+  bool found = false;
+  for (const Definition& d : named(last_part(qualified))) {
+    if (holds_members(d.symbol.kind) && clean(d.symbol.qualified) == qualified) {
+      found = true;
+      break;
+    }
+  }
+  return _types.emplace(std::string(qualified), found).first->second;
+}
+
+Candidates Resolver::candidates(std::string_view name) {
+  Candidates set;
+  std::map<std::string_view, std::size_t> at;
+  for (const Definition& d : named(name)) {
+    const auto [it, added] = at.emplace(d.symbol.qualified, set.all.size());
+    if (added) {
+      Candidate c;
+      c.qualified = d.symbol.qualified;
+      c.scope = scope_of(d.symbol.qualified, name);
+      set.all.push_back(std::move(c));
+    }
+    Candidate& c = set.all[it->second];
+    c.definitions.push_back(d);
+    if (c.member) continue;
+    if (d.symbol.kind == SymbolKind::method || d.symbol.kind == SymbolKind::field) {
+      c.member = true;
+    } else if (d.symbol.parent >= 0) {
+      const store::SymbolRecord parent = _snapshot.segments()[d.file->segment].symbol(static_cast<std::size_t>(d.symbol.parent));
+      // The values of a plain C enum are names of the scope around it; a scoped one's are not.
+      const bool scoped_enum =
+          parent.kind == SymbolKind::enum_ && (!c_family(d.file->record.language) || parent.signature.find("enum class") != std::string_view::npos ||
+                                               parent.signature.find("enum struct") != std::string_view::npos);
+      c.member = holds_members(parent.kind) || scoped_enum;
+    }
+    if (!c.member) c.member = is_type(c.scope);
+  }
+  return set;
+}
+
+const std::vector<std::string>& Resolver::ancestors(std::string_view type) {
+  if (const auto it = _ancestors.find(type); it != _ancestors.end()) return it->second;
+  if (!_bases) {
+    _bases.emplace();
+    const auto live = _snapshot.live_by_index();
+    for (std::size_t s = 0; s < _snapshot.segments().size(); ++s) {
+      const store::SegmentReader& reader = _snapshot.segments()[s];
+      for (std::size_t i = 0; i < reader.relation_count(); ++i) {
+        const store::RelationRecord r = reader.relation(i);
+        if ((r.kind != core::RelationKind::base && r.kind != core::RelationKind::implements) || r.from < 0) continue;
+        if (r.file >= live[s].size() || live[s][r.file] == nullptr) continue;
+        std::string from = clean(reader.symbol(static_cast<std::size_t>(r.from)).qualified);
+        const std::string_view base = plain(r.target);
+        if (from.empty() || base.empty()) continue;
+        std::string key(last_part(from));
+        (*_bases)[std::move(key)].push_back({std::move(from), std::string(base)});
+      }
+    }
+  }
+  std::vector<std::string> out;
+  std::vector<std::string> frontier{std::string(type)};
+  for (std::size_t depth = 0; depth < max_depth && !frontier.empty(); ++depth) {
+    std::vector<std::string> next;
+    for (const std::string& derived : frontier) {
+      const auto it = _bases->find(std::string(last_part(derived)));
+      if (it == _bases->end()) continue;
+      for (const Edge& e : it->second) {
+        if (!compatible(e.from, derived) || std::find(out.begin(), out.end(), e.base) != out.end()) continue;
+        out.push_back(e.base);
+        next.push_back(e.base);
+      }
+    }
+    frontier = std::move(next);
+  }
+  return _ancestors.emplace(std::string(type), std::move(out)).first->second;
+}
+
+bool Resolver::derives(std::string_view derived, std::string_view base) {
+  if (derived.empty() || base.empty()) return false;
+  const auto& above = ancestors(derived);
+  return std::any_of(above.begin(), above.end(), [&](const std::string& a) { return compatible(a, base); });
+}
+
+Resolver::Place Resolver::place(const Use& use) {
+  const auto& all = symbols(use.file);
+  std::int64_t best = -1;
+  std::uint32_t narrowest = 0;
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    const core::Span span = all[i].span;
+    if (span.first_line > use.line || span.last_line < use.line) continue;
+    // On a tie the later, which is the more deeply nested, wins.
+    if (best < 0 || span.last_line - span.first_line <= narrowest) {
+      narrowest = span.last_line - span.first_line;
+      best = static_cast<std::int64_t>(i);
+    }
+  }
+  Place at;
+  if (best < 0) return at;
+  const core::Symbol& inner = all[static_cast<std::size_t>(best)];
+  const bool is_scope =
+      holds_members(inner.kind) || inner.kind == SymbolKind::enum_ || inner.kind == SymbolKind::namespace_ || inner.kind == SymbolKind::module;
+  at.in = is_scope ? clean(inner.qualified) : scope_of(inner.qualified, inner.name);
+  for (std::int64_t up = best; up >= 0 && static_cast<std::size_t>(up) < all.size(); up = all[static_cast<std::size_t>(up)].parent) {
+    if (holds_members(all[static_cast<std::size_t>(up)].kind)) {
+      at.type = clean(all[static_cast<std::size_t>(up)].qualified);
+      return at;
+    }
+  }
+  if (is_type(at.in)) at.type = at.in;  // a method defined outside its class
+  return at;
+}
+
+const std::vector<std::size_t>& Resolver::ending(Candidates& set, std::string_view tail) {
+  if (const auto it = set.ending.find(tail); it != set.ending.end()) return it->second;
+  std::vector<std::size_t> out;
+  for (std::size_t i = 0; i < set.all.size(); ++i) {
+    if (ends_scoped(set.all[i].scope, tail)) out.push_back(i);
+  }
+  return set.ending.emplace(std::string(tail), std::move(out)).first->second;
+}
+
+void Resolver::build_graph() {
+  _graph.emplace();
+  const auto files = _snapshot.files();
+  _graph->included_by.resize(files.size());
+  std::unordered_map<std::string_view, std::vector<std::uint32_t>> known_by;
+  for (std::uint32_t id = 0; id < files.size(); ++id) {
+    _graph->ids.emplace(files[id], id);
+    const std::string_view path = files[id]->record.path;
+    const std::string_view base = base_name(path);
+    known_by[base].push_back(id);
+    const std::string_view stem = base.substr(0, base.find('.'));
+    if (stem.empty() || stem == base) continue;
+    known_by[stem].push_back(id);
+    if (const std::size_t dot = base.rfind('.'); dot != base.find('.')) known_by[base.substr(0, dot)].push_back(id);
+    if (stem == "index" || stem == "__init__" || stem == "mod") {
+      if (const std::string_view directory = base_name(directory_of(path)); !directory.empty()) known_by[directory].push_back(id);
+    }
+  }
+  const auto live = _snapshot.live_by_index();
+  std::vector<std::uint32_t> found;
+  for (std::size_t s = 0; s < _snapshot.segments().size(); ++s) {
+    const store::SegmentReader& reader = _snapshot.segments()[s];
+    for (std::size_t i = 0; i < reader.relation_count(); ++i) {
+      const store::RelationRecord r = reader.relation(i);
+      if (r.kind != core::RelationKind::include && r.kind != core::RelationKind::import) continue;
+      const Located* file = r.file < live[s].size() ? live[s][r.file] : nullptr;
+      if (file == nullptr) continue;
+      const std::uint32_t from = _graph->ids.at(file);
+      const core::Language language = file->record.language;
+      found.clear();
+      for (const std::string_view word : words_of(language, r.target)) {
+        const auto it = known_by.find(word);
+        if (it == known_by.end()) continue;
+        for (const std::uint32_t id : it->second) {
+          if (id != from && include_resolves(language, file->record.path, r.kind, r.target, files[id]->record.path)) found.push_back(id);
+        }
+      }
+      std::sort(found.begin(), found.end());
+      found.erase(std::unique(found.begin(), found.end()), found.end());
+      if (c_family(language) && found.size() > 1) {
+        // A path names several files only as a suffix: the one beside the includer, then the one
+        // at that path from the root, is what a build would take.
+        const std::string_view directory = directory_of(file->record.path);
+        const std::string here = directory.empty() ? std::string(r.target) : std::string(directory) + "/" + std::string(r.target);
+        for (const std::string_view exact : {std::string_view(here), r.target}) {
+          const auto it = std::find_if(found.begin(), found.end(), [&](std::uint32_t id) { return files[id]->record.path == exact; });
+          if (it != found.end()) {
+            found.assign(1, *it);
+            break;
+          }
+        }
+      }
+      for (const std::uint32_t id : found) _graph->included_by[id].push_back(from);
+    }
+  }
+}
+
+std::optional<bool> Resolver::reaches(const Located* from, const Located* to) {
+  if (from == to) return true;
+  if (!_graph) build_graph();
+  const auto source = _graph->ids.find(from);
+  const auto target = _graph->ids.find(to);
+  if (source == _graph->ids.end() || target == _graph->ids.end()) return std::nullopt;
+  auto it = _reaching.find(target->second);
+  if (it == _reaching.end()) {
+    if (_reaching.size() >= max_walks) return std::nullopt;
+    std::vector<bool> reaching(_graph->included_by.size(), false);
+    std::vector<std::uint32_t> pending{target->second};
+    while (!pending.empty()) {
+      const std::uint32_t at = pending.back();
+      pending.pop_back();
+      for (const std::uint32_t includer : _graph->included_by[at]) {
+        if (reaching[includer]) continue;
+        reaching[includer] = true;
+        pending.push_back(includer);
+      }
+    }
+    it = _reaching.emplace(target->second, std::move(reaching)).first;
+  }
+  return it->second[source->second];
+}
+
+// Whether the use's file is, or reaches, a file defining the candidate; nothing when the graph was
+// asked more than it keeps.
+std::optional<bool> Resolver::reaches_any(const Use& use, Candidates& set, std::size_t which) {
+  if (set.unreached) return std::nullopt;
+  for (const Definition& d : set.all[which].definitions) {
+    const auto reached = reaches(use.file, d.file);
+    if (!reached) {
+      set.unreached = true;
+      return std::nullopt;
+    }
+    if (*reached) return true;
+  }
+  return false;
+}
+
+// Two definitions the text fits equally: the one whose files the use's file reaches.
+Sure Resolver::by_reach(const Use& use, Candidates& set, std::size_t which, const std::vector<std::size_t>& rivals) {
+  const auto mine = reaches_any(use, set, which);
+  if (!mine) return Sure::by_name;
+  bool theirs = false;
+  for (const std::size_t rival : rivals) {
+    const auto reached = reaches_any(use, set, rival);
+    if (!reached) return Sure::by_name;
+    theirs = theirs || *reached;
+  }
+  if (*mine && !theirs) return Sure::resolved;
+  if (!*mine && theirs) return Sure::ruled_out;
+  return Sure::by_name;
+}
+
+// A use through `type`, which derives from the candidate's: the member is the candidate's unless
+// the type, or a base of it nearer than the candidate's, declares its own.
+Sure Resolver::inherited(std::string_view type, Candidates& set, std::size_t which) {
+  const Candidate& c = set.all[which];
+  for (std::size_t i = 0; i < set.all.size(); ++i) {
+    if (i == which || !set.all[i].member) continue;
+    const std::string_view nearer = set.all[i].scope;
+    if (ends_scoped(nearer, type)) return Sure::ruled_out;
+    if (!derives(type, nearer) || derives(c.scope, nearer)) continue;
+    // Declared between the two it hides the candidate's; on another branch, either may be meant.
+    return derives(nearer, c.scope) ? Sure::ruled_out : Sure::by_name;
+  }
+  return Sure::resolved;
+}
+
+// A use reached through an object of type `type`, as written.
+Sure Resolver::through(std::string_view type, const Use& use, Candidates& set, std::size_t which, bool followed) {
+  type = plain(type);
+  if (type.empty()) return Sure::by_name;
+  const Candidate& c = set.all[which];
+  if (ends_scoped(c.scope, type)) {
+    std::vector<std::size_t> rivals;
+    for (const std::size_t i : ending(set, type)) {
+      if (i != which && set.all[i].member) rivals.push_back(i);
+    }
+    return rivals.empty() ? Sure::resolved : by_reach(use, set, which, rivals);
+  }
+  if (derives(type, c.scope)) return inherited(type, set, which);
+  if (derives(c.scope, type)) return Sure::related;
+  if (builtin(type)) return Sure::ruled_out;
+  bool defined = false;
+  for (const Definition& d : named(last_part(type))) {
+    if (!ends_scoped(clean(d.symbol.qualified), type)) continue;
+    if (is_alias(d.symbol.kind)) {
+      // `using X = Y`: the type it names, followed once. A typedef says too little here.
+      const std::size_t equals = d.symbol.signature.find('=');
+      if (followed || equals == std::string_view::npos) return Sure::by_name;
+      const std::string aliased = lang::reached_type(d.file->record.language, trimmed(d.symbol.signature.substr(equals + 1)), false);
+      return aliased.empty() ? Sure::by_name : through(aliased, use, set, which, true);
+    }
+    defined = defined || holds_members(d.symbol.kind) || d.symbol.kind == SymbolKind::enum_;
+  }
+  return defined ? Sure::ruled_out : Sure::by_name;
+}
+
+// A use written `qualifier::name`.
+Sure Resolver::scoped(std::string_view qualifier, const Use& use, Candidates& set, std::size_t which) {
+  // `::name`: the definition in no scope, and no member.
+  if (qualifier == "::") return !set.all[which].member && set.all[which].scope.empty() ? Sure::resolved : Sure::ruled_out;
+  qualifier = plain(qualifier);
+  if (qualifier.empty()) return Sure::by_name;
+  const Candidate& c = set.all[which];
+  if (qualifier == "Self") {
+    const Place at = place(use);
+    return at.type.empty() ? Sure::by_name : through(at.type, use, set, which, false);
+  }
+  const auto& fitting = ending(set, qualifier);
+  if (ends_scoped(c.scope, qualifier)) {
+    std::vector<std::size_t> rivals;
+    for (const std::size_t i : fitting) {
+      if (i != which) rivals.push_back(i);
+    }
+    return rivals.empty() ? Sure::resolved : by_reach(use, set, which, rivals);
+  }
+  if (c.member && derives(qualifier, c.scope)) return inherited(qualifier, set, which);
+  if (!fitting.empty() || builtin(qualifier)) return Sure::ruled_out;
+  for (const Definition& d : named(last_part(qualifier))) {
+    if (!ends_scoped(clean(d.symbol.qualified), qualifier)) continue;
+    if (is_alias(d.symbol.kind)) return Sure::by_name;
+    if (holds_members(d.symbol.kind) || d.symbol.kind == SymbolKind::enum_ || d.symbol.kind == SymbolKind::namespace_ || d.symbol.kind == SymbolKind::module) {
+      return Sure::ruled_out;
+    }
+  }
+  return Sure::by_name;
+}
+
+// A use written as the name alone, and no local.
+Sure Resolver::bare(const Use& use, Candidates& set, std::size_t which) {
+  const Candidate& c = set.all[which];
+  const Place at = place(use);
+  if (c.member) {
+    if (at.type.empty()) return Sure::ruled_out;
+    if (at.type == c.scope || encloses(c.scope, at.type)) return Sure::resolved;
+    if (derives(at.type, c.scope)) return inherited(at.type, set, which);
+    return derives(c.scope, at.type) ? Sure::related : Sure::ruled_out;
+  }
+  if (!at.type.empty()) {
+    // The type the use is in has, or inherits, a member of the name, which hides the rest.
+    const auto hidden_by = [&](std::string_view type) {
+      const auto& fitting = ending(set, type);
+      return std::any_of(fitting.begin(), fitting.end(), [&](std::size_t i) { return set.all[i].member; });
+    };
+    if (hidden_by(at.type)) return Sure::ruled_out;
+    for (const std::string& above : ancestors(at.type)) {
+      if (hidden_by(above)) return Sure::ruled_out;
+    }
+  }
+  // Of the definitions the file reaches, the one in the nearest scope around the use is meant.
+  bool reached_mine = false;
+  bool reached_other = false;
+  std::optional<std::size_t> nearest;
+  for (std::size_t i = 0; i < set.all.size(); ++i) {
+    if (set.all[i].member) continue;
+    const auto reached = reaches_any(use, set, i);
+    if (!reached) return Sure::by_name;
+    if (!*reached) continue;
+    (i == which ? reached_mine : reached_other) = true;
+    if (encloses(set.all[i].scope, at.in) && (!nearest || set.all[i].scope.size() > set.all[*nearest].scope.size())) nearest = i;
+  }
+  if (nearest) return *nearest == which ? Sure::resolved : Sure::by_name;
+  if (reached_mine) return reached_other ? Sure::by_name : Sure::resolved;
+  return reached_other ? Sure::ruled_out : Sure::by_name;
+}
+
+// The type an access through `receiver` reaches, a receiver that is no local: a field of the type
+// the use is in, a variable, or a field every type declares alike. Empty when the index does not
+// say.
+std::string Resolver::receiver_type(std::string_view receiver, bool arrow, const Place& at) {
+  const bool dotted = receiver.starts_with('.');
+  if (dotted) receiver.remove_prefix(1);
+  const auto& found = named(receiver);
+  const auto reached = [&](const Definition& d) {
+    const core::Language written = d.file->record.language;
+    return lang::reached_type(written, lang::declared_type(written, d.symbol.signature, receiver), arrow);
+  };
+  const auto holds = [](SymbolKind kind) { return kind == SymbolKind::field || kind == SymbolKind::variable || kind == SymbolKind::constant; };
+  if (!dotted && !at.type.empty()) {
+    for (const Definition& d : found) {
+      if (!holds(d.symbol.kind)) continue;
+      const std::string scope = scope_of(d.symbol.qualified, receiver);
+      if (!scope.empty() && (scope == at.type || derives(at.type, scope))) return reached(d);
+    }
+  }
+  const auto agreed = [&](bool fields) {
+    std::string type;
+    for (const Definition& d : found) {
+      if (!holds(d.symbol.kind)) continue;
+      const bool field = d.symbol.kind == SymbolKind::field || is_type(scope_of(d.symbol.qualified, receiver));
+      if (field != fields) continue;
+      std::string one = reached(d);
+      if (one.empty() || (!type.empty() && one != type)) return std::string();
+      type = std::move(one);
+    }
+    return type;
+  };
+  if (!dotted) {
+    if (std::string type = agreed(false); !type.empty()) return type;
+  }
+  return agreed(true);
+}
+
+Sure Resolver::judge(const Use& use, Candidates& set, std::size_t which) {
+  const Candidate& c = set.all[which];
+  const core::Language language = use.file->record.language;
+  switch (use.form) {
+    case OccurrenceForm::local:
+      return Sure::ruled_out;
+    case OccurrenceForm::unknown:
+      return c.member ? Sure::by_name : Sure::ruled_out;
+    case OccurrenceForm::typed:
+      return c.member ? through(use.via, use, set, which, false) : Sure::ruled_out;
+    case OccurrenceForm::qualified:
+      return scoped(use.via, use, set, which);
+    case OccurrenceForm::member:
+    case OccurrenceForm::pointed: {
+      // `module.f()` is how a script reaches a function; in C and C++ only a member is reached so.
+      if (!c.member) return c_family(language) ? Sure::ruled_out : Sure::by_name;
+      const Place at = place(use);
+      if (use.via == "this" || use.via == "self") return at.type.empty() ? Sure::by_name : through(at.type, use, set, which, false);
+      const std::string type = receiver_type(use.via, use.form == OccurrenceForm::pointed, at);
+      if (!type.empty()) return through(type, use, set, which, false);
+      if (!c_family(language) && !use.via.starts_with('.')) return scoped(use.via, use, set, which);  // `Type.name`
+      return Sure::by_name;
+    }
+    case OccurrenceForm::bare:
+      return bare(use, set, which);
+  }
+  return Sure::by_name;
+}
+
+Judged judged_uses(const store::Snapshot& snapshot, Resolver& resolver, Candidates& set, const std::vector<std::size_t>& targets, std::string_view name,
+                   bool calls_only, const std::vector<std::string>& paths) {
+  Judged out;
+  for (std::size_t s = 0; s < snapshot.segments().size(); ++s) {
+    const store::SegmentReader& reader = snapshot.segments()[s];
+    for (const store::Reference& r : reader.references(name)) {
+      if (calls_only && r.role != core::OccurrenceRole::call) continue;
+      const Located* file = snapshot.find(reader.file(r.file).path);
+      if (file == nullptr || file->segment != s || file->index != r.file) continue;
+      const std::string_view path = file->record.path;
+      if (!paths.empty() && std::none_of(paths.begin(), paths.end(), [&](const std::string& f) { return path_matches(f, path); })) continue;
+      Sure sure = Sure::by_name;
+      if (targets.size() > max_judged) {
+        if (r.form == core::OccurrenceForm::local) sure = Sure::ruled_out;
+      } else if (!targets.empty()) {
+        sure = Sure::ruled_out;
+        for (const std::size_t target : targets) {
+          sure = std::max(sure, resolver.judge({file, r.line, r.form, r.via}, set, target));
+          if (sure == Sure::resolved) break;
+        }
+      }
+      if (sure == Sure::ruled_out) {
+        ++out.left_out;
+        continue;
+      }
+      JudgedFile& entry = out.files[path];
+      entry.file = file;
+      entry.lines[sure == Sure::resolved ? 0 : sure == Sure::related ? 1 : 2].push_back(r.line);
+    }
+  }
+  return out;
+}
+
+}  // namespace argus::query

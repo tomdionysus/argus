@@ -1,0 +1,299 @@
+//
+// Argus - The Code Map
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include "argus/query/brief.h"
+
+#include <gtest/gtest.h>
+
+#include "argus/index/indexer.h"
+#include "argus/lang/parser.h"
+#include "argus/test/fakes/fake_files.h"
+#include "argus/test/fakes/fakes.h"
+
+namespace argus::query {
+namespace {
+
+const std::string kRoot = "/w/r";
+
+// A session with a declaration, a definition and a comment; a type deriving from it with its own
+// `open`; callers by its type, a rival type and a free function of the name; and a test.
+struct World {
+  test::FakeFiles files;
+  test::FakeProcess process;
+  test::CaptureLog log;
+  index::FileSet file_set{files, process};
+  store::Store store{files, "/cache/argus/r", kRoot};
+  lang::Parser parser;
+  test::InlineExecutor executor;
+  index::Indexer indexer{
+      files, file_set, store, executor, [this](std::size_t, core::Language l, std::string_view s) { return parser.parse(l, s); }, port::Logger(log, "index")};
+
+  World() {
+    files.put(kRoot + "/net/session.h",
+              "namespace net {\n"
+              "class Session {\n"
+              " public:\n"
+              "  explicit Session(int fd);\n"
+              "  // Opens the session to `peer`.\n"
+              "  // False if it is already open.\n"
+              "  bool open(const char* peer);\n"
+              "  bool check();\n"
+              "};\n"
+              "}  // namespace net\n");
+    files.put(kRoot + "/net/session.cpp",
+              "#include \"net/session.h\"\n"
+              "namespace net {\n"
+              "bool Session::open(const char* peer) {\n"
+              "  log(peer);\n"
+              "  return check();\n"
+              "}\n"
+              "bool Session::check() { return true; }\n"
+              "}  // namespace net\n");
+    files.put(kRoot + "/net/tcp.h",
+              "#include \"session.h\"\n"
+              "namespace net {\n"
+              "class Tcp : public Session {\n"
+              " public:\n"
+              "  bool open(const char* peer);\n"
+              "  bool again() { return open(\"e\"); }\n"
+              "};\n"
+              "}  // namespace net\n");
+    files.put(kRoot + "/net/dialer.cpp",
+              "#include \"net/session.h\"\n"
+              "namespace net {\n"
+              "int connect(Session& session) {\n"
+              "  session.open(\"a\");\n"
+              "  return session.open(\"b\") ? session.open(\"c\") : 0;\n"
+              "}\n"
+              "void retry(Session* s) {\n"
+              "  s->open(\"d\");\n"
+              "  auto f = &Session::open;\n"
+              "}\n"
+              "}  // namespace net\n");
+    files.put(kRoot + "/io/file.h",
+              "namespace io {\n"
+              "struct File {\n"
+              "  bool open();\n"
+              "};\n"
+              "bool open(const char* path);\n"
+              "}  // namespace io\n");
+    files.put(kRoot + "/io/copy.cpp",
+              "#include \"io/file.h\"\n"
+              "#include \"net/session.h\"\n"
+              "namespace io {\n"
+              "bool copy(File& from, net::Session* to) {\n"
+              "  auto other = make();\n"
+              "  from.open();\n"
+              "  to->open(\"x\");\n"
+              "  other.open();\n"
+              "  return io::open(\"p\");\n"
+              "}\n"
+              "}  // namespace io\n");
+    files.put(kRoot + "/test/session_test.cpp",
+              "#include \"net/session.h\"\n"
+              "TEST(Session, OpensOnce) {\n"
+              "  net::Session session(3);\n"
+              "  EXPECT_TRUE(session.open(\"peer\"));\n"
+              "}\n");
+  }
+
+  BriefOutcome run(BriefRequest request) {
+    const auto report = indexer.refresh(kRoot, {});
+    EXPECT_TRUE(report.ok) << report.error;
+    return brief(files, kRoot, *store.snapshot(), request);
+  }
+};
+
+// The design's example: where the definition is, its signature and comment, the calls resolved
+// to it outside the tests by file and enclosing definition, what it calls, what overrides it,
+// and the tests that call it. The calls matched by name and those left out are counted only.
+TEST(Brief, BriefsAMethod) {
+  World w;
+  const auto out = w.run({.name = "Session::open"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.definitions, 1u);
+  EXPECT_EQ(out.text,
+            "net::Session::open  method  net/session.cpp:3-6, net/session.h:7\n"
+            "  bool open(const char* peer)\n"
+            "  // Opens the session to `peer`.\n"
+            "  // False if it is already open.\n"
+            "callers: 5 calls; 1 more matched by name only; 3 calls to other `open`s left out\n"
+            "  io/copy.cpp  copy 7\n"
+            "  net/dialer.cpp  connect 4, 5; retry 8\n"
+            "calls:\n"
+            "  log    not defined in the index\n"
+            "  check  net/session.cpp:7  net::Session::check\n"
+            "overridden in:\n"
+            "  net/tcp.h:5  net::Tcp::open\n"
+            "tests: 1 call\n"
+            "  test/session_test.cpp  TEST(Session, OpensOnce) 4\n");
+}
+
+// A method that hides a base's says which; the calls through the base are counted, not listed,
+// in the callers and in the tests alike. A call is labelled with the definition holding it, its
+// own first line included.
+TEST(Brief, SaysWhatAMethodOverrides) {
+  World w;
+  const auto out = w.run({.name = "Tcp::open"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "net::Tcp::open  method  net/tcp.h:5\n"
+            "  bool open(const char* peer)\n"
+            "callers: 1 call; 5 more through a base; 1 more matched by name only; 2 calls to other `open`s left out\n"
+            "  net/tcp.h  Tcp::again 6\n"
+            "overrides:\n"
+            "  net/session.cpp:3  net::Session::open\n"
+            "tests: no calls; 1 through a base\n");
+}
+
+// A type and its constructors are one definition. Every reference is counted, the tests apart,
+// and the types naming it as a base are listed.
+TEST(Brief, BriefsATypeWithItsConstructors) {
+  World w;
+  const auto out = w.run({.name = "Session"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.definitions, 1u);
+  EXPECT_EQ(out.text,
+            "net::Session  class  net/session.h:2-9\n"
+            "  class Session\n"
+            "used in: 7 references\n"
+            "  io/copy.cpp  copy 4\n"
+            "  net/dialer.cpp  connect 3; retry 7, 9\n"
+            "  net/session.cpp  Session::open 3; Session::check 7\n"
+            "  net/tcp.h  Tcp 3\n"
+            "implemented by:\n"
+            "  net/tcp.h:3  net::Tcp\n"
+            "tests: 2 references\n"
+            "  test/session_test.cpp  TEST(Session, OpensOnce) 2, 3\n");
+}
+
+// A name that gives several definitions is not briefed: they are listed, to be chosen by scope or
+// path. A path that leaves one briefs it.
+TEST(Brief, ListsTheDefinitionsOfASharedName) {
+  World w;
+  auto out = w.run({.name = "open"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.definitions, 4u);
+  EXPECT_EQ(out.text,
+            "open names 4 definitions; brief one by its scope or a path\n"
+            "  io/file.h:3          method    io::File::open\n"
+            "  io/file.h:5          function  io::open\n"
+            "  net/session.cpp:3-6  method    net::Session::open\n"
+            "  net/tcp.h:5          method    net::Tcp::open\n");
+  out = w.run({.name = "open", .paths = {"net/tcp.h"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.definitions, 1u);
+  EXPECT_EQ(out.text.find("net::Tcp::open  method  net/tcp.h:5\n"), 0u) << out.text;
+  out = w.run({.name = "open", .budget = 50});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_NE(out.text.find(" more not shown; narrow with a scope or a path or raise budget\n"), std::string::npos) << out.text;
+}
+
+// Nothing calls it, and no test does: said, since it is what a change turns on. A free function
+// has no overrides to name.
+TEST(Brief, SaysThatNothingCallsIt) {
+  World w;
+  const auto out = w.run({.name = "retry"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "net::retry  function  net/dialer.cpp:7-10\n"
+            "  void retry(Session* s)\n"
+            "callers: none\n"
+            "calls:\n"
+            "  open  net/session.cpp:3  net::Session::open\n"
+            "tests: none\n");
+}
+
+// A name with no definition succeeds and says so; no name at all is a question that cannot be
+// asked.
+TEST(Brief, SaysWhenNothingIsNamed) {
+  World w;
+  auto out = w.run({.name = "nothing"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.definitions, 0u);
+  EXPECT_EQ(out.text, "no definition named nothing\n");
+  out = w.run({.name = "Other::open"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text, "no definition named Other::open\n");
+  out = w.run({.name = ""});
+  EXPECT_FALSE(out.ok);
+  EXPECT_EQ(out.error, "brief needs a name");
+}
+
+// The comment is given as written, four lines of it, and never the body.
+TEST(Brief, CutsALongComment) {
+  World w;
+  w.files.put(kRoot + "/net/long.h",
+              "// One.\n"
+              "// Two.\n"
+              "// Three.\n"
+              "// Four.\n"
+              "// Five.\n"
+              "// Six.\n"
+              "int tally(int a) {\n"
+              "  return a + 1;\n"
+              "}\n");
+  const auto out = w.run({.name = "tally"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "tally  function  net/long.h:7-9\n"
+            "  int tally(int a)\n"
+            "  // One.\n"
+            "  // Two.\n"
+            "  // Three.\n"
+            "  // Four.\n"
+            "  ...\n"
+            "callers: none\n"
+            "tests: none\n");
+}
+
+// A definition with hundreds of callers still shows its tests: each section has its share of
+// the budget, the callers say how many they left out, and the whole stays within the budget.
+TEST(Brief, GivesEachSectionItsShare) {
+  World w;
+  for (int i = 0; i < 200; ++i) {
+    const std::string n = std::to_string(1000 + i).substr(1);
+    w.files.put(kRoot + "/gen/c" + n + ".cpp", "#include \"net/session.h\"\nvoid f" + n + "(net::Session& s) {\n  s.open(\"x\");\n}\n");
+  }
+  const auto out = w.run({.name = "Session::open", .budget = 200});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_LE(out.text.size(), 800u) << out.text;
+  const std::string heading = "callers: 205 calls; 1 more matched by name only; 3 calls to other `open`s left out\n";
+  const auto callers = out.text.find(heading);
+  ASSERT_NE(callers, std::string::npos) << out.text;
+  const auto note = out.text.find("  ... ", callers);
+  ASSERT_NE(note, std::string::npos) << out.text;
+  std::size_t shown = 0;
+  for (std::size_t at = callers + heading.size(); at < note; at = out.text.find('\n', at) + 1) {
+    EXPECT_EQ(out.text.compare(at, 7, "  gen/c"), 0) << out.text;
+    ++shown;
+  }
+  EXPECT_GT(shown, 0u);
+  EXPECT_EQ(out.text.substr(note, out.text.find('\n', note) - note),
+            "  ... " + std::to_string(205 - shown) + " more not shown; refs lists them all, or raise budget");
+  EXPECT_NE(out.text.find("overridden in:\n  net/tcp.h:5  net::Tcp::open\n"), std::string::npos) << out.text;
+  EXPECT_TRUE(out.text.ends_with("tests: 1 call\n  test/session_test.cpp  TEST(Session, OpensOnce) 4\n")) << out.text;
+}
+
+// A section with no room for a row says so without counting again: its heading has the count.
+TEST(Brief, SaysWhenASectionShowsNothing) {
+  World w;
+  for (int i = 0; i < 200; ++i) {
+    const std::string n = std::to_string(1000 + i).substr(1);
+    w.files.put(kRoot + "/gen/c" + n + ".cpp", "#include \"net/session.h\"\nvoid f" + n + "(net::Session& s) {\n  s.open(\"x\");\n}\n");
+  }
+  const auto out = w.run({.name = "Session::open", .budget = 50});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_NE(out.text.find("callers: 205 calls; 1 more matched by name only; 3 calls to other `open`s left out\n"
+                          "  ... not shown; refs lists them all, or raise budget\n"),
+            std::string::npos)
+      << out.text;
+  EXPECT_EQ(out.text.find(" more not shown"), std::string::npos) << out.text;
+}
+
+}  // namespace
+}  // namespace argus::query

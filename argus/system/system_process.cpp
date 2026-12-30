@@ -1,0 +1,90 @@
+//
+// Argus - The Code Map
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include "argus/system/system_process.h"
+
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <chrono>
+
+extern char** environ;
+
+namespace argus::system {
+
+port::ProcessResult SystemProcess::run(const std::vector<std::string>& argv, const std::string& directory, std::chrono::milliseconds deadline,
+                                       std::size_t max_output) {
+  port::ProcessResult result;
+  if (argv.empty()) return result;
+  int pipe_fds[2];
+  if (::pipe(pipe_fds) != 0) return result;
+  ::fcntl(pipe_fds[0], F_SETFD, FD_CLOEXEC);
+
+  posix_spawn_file_actions_t actions;
+  posix_spawn_file_actions_init(&actions);
+  posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+  posix_spawn_file_actions_adddup2(&actions, pipe_fds[1], 1);
+  posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+  posix_spawn_file_actions_addclose(&actions, pipe_fds[1]);
+  // The child starts in `directory`: run it as `git -C directory ...` style by chdir in a
+  // wrapper would need a shell, so the directory is passed to posix_spawn where it can be.
+#if defined(__APPLE__) || (defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29)))
+  posix_spawn_file_actions_addchdir_np(&actions, directory.c_str());
+#endif
+
+  std::vector<char*> args;
+  for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
+  args.push_back(nullptr);
+  pid_t pid = 0;
+  const int spawned = ::posix_spawnp(&pid, args[0], &actions, nullptr, args.data(), environ);
+  posix_spawn_file_actions_destroy(&actions);
+  ::close(pipe_fds[1]);
+  if (spawned != 0) {
+    ::close(pipe_fds[0]);
+    return result;
+  }
+  result.started = true;
+
+  const auto start = std::chrono::steady_clock::now();
+  char buffer[65536];
+  for (;;) {
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
+    if (elapsed >= deadline) {
+      result.timed_out = true;
+      ::kill(pid, SIGKILL);
+      break;
+    }
+    pollfd p{pipe_fds[0], POLLIN, 0};
+    const int ready = ::poll(&p, 1, static_cast<int>((deadline - elapsed).count()));
+    if (ready < 0 && errno == EINTR) continue;
+    if (ready <= 0) continue;
+    const ssize_t got = ::read(pipe_fds[0], buffer, sizeof buffer);
+    if (got < 0 && errno == EINTR) continue;
+    if (got <= 0) break;
+    const std::size_t room = max_output > result.out.size() ? max_output - result.out.size() : 0;
+    if (static_cast<std::size_t>(got) > room) {
+      result.out.append(buffer, room);
+      result.truncated = true;
+      ::kill(pid, SIGKILL);
+      break;
+    }
+    result.out.append(buffer, static_cast<std::size_t>(got));
+  }
+  ::close(pipe_fds[0]);
+  int status = 0;
+  while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+  }
+  result.status = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+  return result;
+}
+
+}  // namespace argus::system

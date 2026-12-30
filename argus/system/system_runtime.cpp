@@ -1,0 +1,180 @@
+//
+// Argus - The Code Map
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include "argus/system/system_runtime.h"
+
+#include <unistd.h>
+
+#include <cstdlib>
+#include <ctime>
+#include <fstream>
+#include <sstream>
+
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#include <sys/types.h>
+#endif
+
+namespace argus::system {
+
+std::chrono::nanoseconds SystemClock::steady() const { return std::chrono::steady_clock::now().time_since_epoch(); }
+
+std::int64_t SystemClock::wall_seconds() const {
+  return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+std::int64_t SystemClock::utc_offset(std::int64_t wall_seconds) const {
+  const std::time_t t = static_cast<std::time_t>(wall_seconds);
+  std::tm local{};
+  if (::localtime_r(&t, &local) == nullptr) return 0;
+  return local.tm_gmtoff;
+}
+
+std::optional<std::string> SystemEnvironment::variable(const std::string& name) const {
+  const char* value = std::getenv(name.c_str());
+  if (value == nullptr) return std::nullopt;
+  return std::string(value);
+}
+
+std::string SystemEnvironment::current_directory() const {
+  char buffer[4096];
+  if (::getcwd(buffer, sizeof buffer) == nullptr) return "/";
+  return buffer;
+}
+
+std::int64_t SystemEnvironment::process_id() const { return ::getpid(); }
+
+namespace {
+
+// The parent of a process, or 0 if it cannot be read.
+std::int64_t parent_of(std::int64_t pid) {
+#if defined(__APPLE__)
+  int name[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, static_cast<int>(pid)};
+  struct kinfo_proc info{};
+  std::size_t size = sizeof info;
+  if (::sysctl(name, 4, &info, &size, nullptr, 0) != 0 || size == 0) return 0;
+  return info.kp_eproc.e_ppid;
+#else
+  // /proc/<pid>/stat: pid (comm) state ppid ..., where comm may hold spaces and parentheses.
+  std::ifstream in("/proc/" + std::to_string(pid) + "/stat");
+  std::stringstream text;
+  text << in.rdbuf();
+  const std::string stat = text.str();
+  const std::size_t close = stat.rfind(')');
+  if (close == std::string::npos) return 0;
+  std::istringstream rest(stat.substr(close + 1));
+  std::string state;
+  std::int64_t parent = 0;
+  rest >> state >> parent;
+  return parent;
+#endif
+}
+
+}  // namespace
+
+std::vector<std::int64_t> SystemEnvironment::ancestors(std::size_t depth) const {
+  std::vector<std::int64_t> out;
+  std::int64_t pid = ::getppid();
+  while (out.size() < depth && pid > 1) {
+    out.push_back(pid);
+    pid = parent_of(pid);
+  }
+  return out;
+}
+
+void StderrLog::write(port::Level level, std::string_view scope, std::string_view message) {
+  if (level < _minimum) return;
+  static constexpr const char* names[] = {"debug", "info", "warning", "error"};
+  core::Lock lock(_mutex);
+  std::fprintf(stderr, "argus %s [%.*s] %.*s\n", names[static_cast<int>(level)], static_cast<int>(scope.size()), scope.data(), static_cast<int>(message.size()),
+               message.data());
+}
+
+port::Stream::Read StdioStream::read_line(std::size_t max, std::string& line) {
+  line.clear();
+  bool over = false;
+  bool any = false;
+  for (int c = std::getc(stdin); c != EOF; c = std::getc(stdin)) {
+    any = true;
+    if (c == '\n') break;
+    if (line.size() < max) {
+      line += static_cast<char>(c);
+    } else {
+      over = true;
+    }
+  }
+  if (!any) return Read::end;
+  if (!over && !line.empty() && line.back() == '\r') line.pop_back();
+  return over ? Read::too_long : Read::line;
+}
+
+bool StdioStream::write(std::string_view text) {
+  if (std::fwrite(text.data(), 1, text.size(), stdout) != text.size()) return false;
+  return std::fflush(stdout) == 0;
+}
+
+ThreadPool::ThreadPool(std::size_t threads, std::size_t queue_bound) : _bound(queue_bound) {
+  for (std::size_t i = 0; i < std::max<std::size_t>(threads, 1); ++i) _threads.emplace_back([this] { run(); });
+}
+
+ThreadPool::~ThreadPool() { stop(); }
+
+void ThreadPool::post(std::function<void()> task) {
+  core::Lock lock(_mutex);
+  _changed.wait(_mutex, [&]() ARGUS_REQUIRES(_mutex) { return _stopping || _queue.size() < _bound; });
+  if (_stopping) return;
+  _queue.push_back(std::move(task));
+  _changed.notify_all();
+}
+
+// Its tasks go to the queue's front, past the bound: there are only as many as the threads, and a
+// stopping pool still runs what is queued.
+void ThreadPool::run_each(const std::function<void(std::size_t)>& task) {
+  const std::size_t n = _threads.size();
+  std::size_t done = 0;
+  core::Lock lock(_mutex);
+  for (std::size_t w = n; w-- > 0;) {
+    _queue.push_front([this, &task, &done, w] {
+      task(w);
+      core::Lock finished(_mutex);
+      ++done;
+      _changed.notify_all();
+    });
+  }
+  _changed.notify_all();
+  _changed.wait(_mutex, [&]() ARGUS_REQUIRES(_mutex) { return done == n; });
+}
+
+void ThreadPool::stop() {
+  {
+    core::Lock lock(_mutex);
+    if (_stopping && _threads.empty()) return;
+    _stopping = true;
+    _changed.notify_all();
+  }
+  for (auto& thread : _threads) {
+    if (thread.joinable()) thread.join();
+  }
+  _threads.clear();
+}
+
+void ThreadPool::run() {
+  for (;;) {
+    std::function<void()> task;
+    {
+      core::Lock lock(_mutex);
+      _changed.wait(_mutex, [&]() ARGUS_REQUIRES(_mutex) { return _stopping || !_queue.empty(); });
+      if (_queue.empty()) return;
+      task = std::move(_queue.front());
+      _queue.pop_front();
+      _changed.notify_all();
+    }
+    task();
+  }
+}
+
+}  // namespace argus::system

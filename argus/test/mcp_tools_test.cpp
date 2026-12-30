@@ -1,0 +1,210 @@
+//
+// Argus - The Code Map
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+#include <gtest/gtest.h>
+
+#include "argus/index/indexer.h"
+#include "argus/lang/parser.h"
+#include "argus/mcp/tools.h"
+#include "argus/query/brief.h"
+#include "argus/query/find.h"
+#include "argus/query/grep.h"
+#include "argus/query/map.h"
+#include "argus/query/refs.h"
+#include "argus/query/show.h"
+#include "argus/test/fakes/fake_files.h"
+#include "argus/test/fakes/fakes.h"
+
+namespace argus::mcp {
+namespace {
+
+const std::string kRoot = "/w/r";
+
+struct World {
+  test::FakeFiles files;
+  test::FakeProcess process;
+  test::CaptureLog log;
+  index::FileSet file_set{files, process};
+  store::Store store{files, "/cache/argus/r", kRoot};
+  lang::Parser parser;
+  test::InlineExecutor executor;
+  index::Indexer indexer{
+      files, file_set, store, executor, [this](std::size_t, core::Language l, std::string_view s) { return parser.parse(l, s); }, port::Logger(log, "index")};
+  int refreshes = 0;
+  std::string stale;
+  bool unavailable = false;
+  // The session runs in net/, as Claude does in a subdirectory of the project.
+  Tools tools{files, kRoot + "/net", [this](std::string& error) -> std::optional<Indexed> {
+                ++refreshes;
+                if (unavailable) {
+                  error = "HOME is not set, so there is nowhere to keep the index";
+                  return std::nullopt;
+                }
+                const auto report = indexer.refresh(kRoot, {});
+                EXPECT_TRUE(report.ok) << report.error;
+                return Indexed{kRoot, store.snapshot(), stale};
+              }};
+
+  World() {
+    files.put(kRoot + "/net/session.h",
+              "#pragma once\n"
+              "namespace net {\n"
+              "// One peer's connection.\n"
+              "class Session {\n"
+              " public:\n"
+              "  bool open(const char* peer);\n"
+              "};\n"
+              "}  // namespace net\n");
+    files.put(kRoot + "/net/dialer.cpp",
+              "#include \"session.h\"\n"
+              "namespace net {\n"
+              "bool connect(Session& session) {\n"
+              "  return session.open(\"a\");\n"
+              "}\n"
+              "}  // namespace net\n");
+    files.put(kRoot + "/app/main.py", "import os\n\ndef main():\n    return os.getcwd()\n");
+  }
+
+  const store::Snapshot& snapshot() {
+    indexer.refresh(kRoot, {});
+    return *store.snapshot();
+  }
+
+  ToolResult answer(const std::string& tool, std::string_view arguments) {
+    std::string error;
+    const auto parsed = parse_json(arguments, error);
+    EXPECT_TRUE(parsed) << error;
+    ToolCall call = tools.call(tool, parsed ? *parsed : Json::object());
+    EXPECT_TRUE(call.result) << tool << " " << arguments << ": " << call.refused;
+    return call.result.value_or(ToolResult{"", true});
+  }
+
+  std::string refused(const std::string& tool, std::string_view arguments) {
+    std::string error;
+    const auto parsed = parse_json(arguments, error);
+    EXPECT_TRUE(parsed) << error;
+    ToolCall call = tools.call(tool, parsed ? *parsed : Json::object());
+    EXPECT_FALSE(call.result) << tool << " " << arguments;
+    EXPECT_FALSE(call.refused.empty()) << tool << " " << arguments;
+    return call.refused;
+  }
+};
+
+// The design: the tools built (history is not yet) with schemas that together cost under 1,500
+// tokens, so roughly 6,000 bytes.
+TEST(McpTools, ListsItsToolsInLittleSpace) {
+  const Json list = tool_list();
+  ASSERT_TRUE(list.is_array());
+  std::vector<std::string> names;
+  for (const Json& tool : list.items()) {
+    names.push_back(tool.find("name")->text());
+    EXPECT_FALSE(tool.find("description")->text().empty());
+    const Json* schema = tool.find("inputSchema");
+    ASSERT_TRUE(schema && schema->is_object());
+    EXPECT_EQ(schema->find("type")->text(), "object");
+    ASSERT_TRUE(schema->find("properties") && schema->find("properties")->find("budget")) << names.back();
+  }
+  EXPECT_EQ(names, (std::vector<std::string>{"map", "find", "show", "brief", "refs", "grep"}));
+  EXPECT_LT(write_json(list).size(), 6000u) << write_json(list);
+  const auto required = [&](std::size_t i) { return write_json(*list.items()[i].find("inputSchema")->find("required")); };
+  // find takes a name, words, or neither when it lists by kind or path.
+  EXPECT_EQ(list.items()[1].find("inputSchema")->find("required"), nullptr);
+  EXPECT_NE(list.items()[1].find("inputSchema")->find("properties")->find("about"), nullptr);
+  EXPECT_EQ(required(2), "[\"target\"]");
+  EXPECT_EQ(required(3), "[\"name\"]");
+  EXPECT_EQ(required(4), "[\"target\"]");
+  EXPECT_EQ(required(5), "[\"pattern\"]");
+}
+
+// Each tool answers as the query it is over, its paths taken from the session's directory.
+TEST(McpTools, AnswersAsTheQueriesDo) {
+  World w;
+  const store::Snapshot& snap = w.snapshot();
+  const auto same = [](const ToolResult& got, const std::string& want) {
+    EXPECT_FALSE(got.error) << got.text;
+    EXPECT_EQ(got.text, want);
+    EXPECT_FALSE(want.empty());
+  };
+  same(w.answer("map", "{}"), query::map(w.files, kRoot, snap, {.path = "net"}).text);
+  same(w.answer("map", R"({"path":"../app/main.py","budget":50})"), query::map(w.files, kRoot, snap, {.path = "app/main.py", .budget = 50}).text);
+  same(w.answer("find", R"({"name":"open","kind":["method"],"lang":"cpp","path":"."})"),
+       query::find(snap, {.name = "open", .kinds = {core::SymbolKind::method}, .languages = {core::Language::cpp}, .paths = {"net"}}).text);
+  same(w.answer("find", R"({"name":"main","path":["..","*.h"]})"), query::find(snap, {.name = "main"}).text);
+  same(w.answer("find", R"({"about":"open session","lang":"cpp"})"), query::find(snap, {.about = "open session", .languages = {core::Language::cpp}}).text);
+  same(w.answer("find", R"({"kind":"class","path":"."})"), query::find(snap, {.kinds = {core::SymbolKind::class_}, .paths = {"net"}}).text);
+  same(w.answer("show", R"({"target":"session.h:3-6"})"), query::show(w.files, kRoot, snap, {.target = "net/session.h:3-6"}).text);
+  same(w.answer("show", R"({"target":"Session","path":"*.h","budget":100})"),
+       query::show(w.files, kRoot, snap, {.target = "Session", .paths = {"net/*.h"}, .budget = 100}).text);
+  same(w.answer("brief", R"({"name":"Session::open"})"), query::brief(w.files, kRoot, snap, {.name = "Session::open"}).text);
+  same(w.answer("brief", R"({"name":"open","path":"*.h","budget":100})"),
+       query::brief(w.files, kRoot, snap, {.name = "open", .paths = {"net/*.h"}, .budget = 100}).text);
+  same(w.answer("refs", R"({"target":"Session::open"})"), query::refs(w.files, kRoot, snap, {.target = "Session::open"}).text);
+  same(w.answer("refs", R"({"target":"open","kind":"callers","path":"dialer.cpp"})"),
+       query::refs(w.files, kRoot, snap, {.target = "open", .kind = query::RefsKind::callers, .paths = {"net/dialer.cpp"}}).text);
+  same(w.answer("refs", R"({"target":"session.h","kind":"includes"})"),
+       query::refs(w.files, kRoot, snap, {.target = "net/session.h", .kind = query::RefsKind::includes}).text);
+  same(w.answer("grep", R"({"pattern":"open(","literal":true,"context":1,"lang":["cpp"]})"),
+       query::grep(w.files, kRoot, snap, {.pattern = "open(", .literal = true, .paths = {"net"}, .languages = {core::Language::cpp}, .context = 1}).text);
+  same(w.answer("grep", R"({"pattern":"GETCWD","ignore_case":true,"path":"../app"})"),
+       query::grep(w.files, kRoot, snap, {.pattern = "GETCWD", .ignore_case = true, .paths = {"app"}}).text);
+  // A query that finds nothing succeeds with its empty answer.
+  const ToolResult none = w.answer("find", R"({"name":"nothing_by_this_name"})");
+  EXPECT_FALSE(none.error);
+  EXPECT_EQ(none.text, query::find(snap, {.name = "nothing_by_this_name"}).text);
+}
+
+TEST(McpTools, RefusesArgumentsItCannotTake) {
+  World w;
+  w.refused("history", "{}");
+  w.refused("find", R"({"about":7})");
+  w.refused("find", R"({"name":7})");
+  w.refused("find", R"({"name":"a","kind":"gadget"})");
+  w.refused("find", R"({"name":"a","lang":"cobol"})");
+  w.refused("find", R"({"name":"a","path":[1]})");
+  w.refused("find", R"({"name":"a","colour":"red"})");
+  w.refused("map", R"({"path":["a","b"]})");
+  w.refused("map", R"({"budget":-1})");
+  w.refused("map", R"({"budget":1.5})");
+  w.refused("map", R"({"budget":"800"})");
+  w.refused("show", R"({"path":"x"})");
+  w.refused("brief", "{}");
+  w.refused("brief", R"({"name":"a","kind":"callers"})");
+  w.refused("refs", R"({"target":"a","kind":"friends"})");
+  w.refused("grep", R"({"pattern":"a","literal":"yes"})");
+  w.refused("grep", R"({"pattern":"a","context":-2})");
+  EXPECT_NE(w.refused("grep", R"({"pattern":"a","colour":"red"})").find("colour"), std::string::npos);
+  EXPECT_EQ(w.refreshes, 0);
+}
+
+// A question that cannot be answered is the tool's error, saying why, not the protocol's.
+TEST(McpTools, AQuestionItCannotAnswerIsAToolError) {
+  World w;
+  const ToolResult outside = w.answer("map", R"({"path":"../../elsewhere"})");
+  EXPECT_TRUE(outside.error);
+  EXPECT_NE(outside.text.find("outside /w/r"), std::string::npos) << outside.text;
+  EXPECT_TRUE(w.answer("show", R"({"target":"/etc/hosts:1"})").error);
+  EXPECT_TRUE(w.answer("grep", R"({"pattern":"(unclosed"})").error);
+  EXPECT_TRUE(w.answer("find", "{}").error);
+  EXPECT_TRUE(w.answer("find", R"({"about":"the of"})").error);
+  w.unavailable = true;
+  const ToolResult none = w.answer("find", R"({"name":"open"})");
+  EXPECT_TRUE(none.error);
+  EXPECT_NE(none.text.find("HOME is not set"), std::string::npos) << none.text;
+}
+
+TEST(McpTools, AnAnswerFromAStaleIndexSaysSo) {
+  World w;
+  const std::string fresh = w.answer("find", R"({"name":"open"})").text;
+  w.stale = "the disk is full";
+  const ToolResult stale = w.answer("find", R"({"name":"open"})");
+  EXPECT_FALSE(stale.error);
+  EXPECT_EQ(stale.text, "the index could not be refreshed (the disk is full); answering from it as it stands\n" + fresh);
+  EXPECT_EQ(w.refreshes, 2);
+}
+
+}  // namespace
+}  // namespace argus::mcp
