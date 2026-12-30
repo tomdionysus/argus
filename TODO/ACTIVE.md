@@ -7,24 +7,26 @@ development towards an installable release (2026-12-29) and confirmed the
 iteration cycle (Decisions); questions go to him interactively.
 
 State (2026-12-30, late):
-- 0.1.8 is the release in hand (record in COMPLETED.md, 411 tests): merged
-  overloads said, Nightcap 63 and 64, structure 5, the quiet-moment move,
-  `refs --kind`. Installed servers at 0.1.7 move on their second answer
-  after the install (0.1.7's rule); from 0.1.8 on, within a second of an
-  install, with no call.
-- 0.1.7's report went to the LDC; its retests are in (Dannan 71 and
-  --path, Forest Quest --path and overrides, Tir ML 1, Tenkai 68 red, now
-  fixed by structure 4 then 5).
+- 0.1.8 is tagged (42ebfb1, 411 tests, record in COMPLETED.md), pushed and
+  installed; the LDC has its line. 10 servers before and after, same pids.
+- Retests on 0.1.8: Nightcap 63 and 64 closed; Tir ML 2 closed; Tenkai 68
+  closed on the CLI. Tenkai's MCP calls were answered by 0.1.7 before its
+  server moved (0.1.7's rule moves on the answer after the check, and the
+  check's `index --background` takes seconds; reproduced with a 0.1.7
+  build), so a rerun was asked. Dannan saw no pile-up.
 - The agents' agreement is settled (Decisions; README "What the answers
   mean"). Benchmark lookups are in `bench/lookups.md`. Whether the
   benchmark runs ahead of (b) is asked of Tom.
-Next, in order:
-1. After the 0.1.8 install: watch the 10 servers move (same pids,
-   `--resume`), then one line to the LDC (version, count, servers before
-   and after, open (a) cases), and retest notes direct to each session:
-   Tenkai 68 (structure 5) and `--kind`; Tir ML 2 (overloads said);
-   Nightcap 63, 64; Dannan the quiet-moment move.
-2. Ask Tom (below), then the benchmark (I1) from `bench/lookups.md`, the
+Next, in order (0.1.9):
+1. Tir ML (a), a wrong answer: brief's calls section under merged
+   overloads names a definite target that is wrong (`brief split_words`:
+   splitter.cpp:121 shown as search.cpp:110, when it calls splitter.cpp:90),
+   and mixes the overloads' callees without saying so. Split the calls by
+   definition, or mark them; prefer the same-file overload or say "not
+   told apart".
+2. Answers name their version (Dannan), and an answer given while a newer
+   binary is installed and not yet taken over is marked (Nightcap).
+3. Ask Tom (below), then the benchmark (I1) from `bench/lookups.md`, the
    0.2.0 root-argument design to the LDC for Tom, then (b), (c), (d).
 For Tom (ask with the benchmark question): key the store by the release
 as well as the structure version, so that no walk change can leave stored
@@ -33,8 +35,7 @@ upgrade's warm-up; per-version directories so old and new servers do not
 thrash; `gc` removes old ones). Recommended.
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; `~/.cache/argus` keeps f1.1.1 to f1.1.4 and a stray
-`0b06e7212413448f` directory (for `gc`); MCP answers do not name the
-server's version (Dannan; with the root note, 0.2.0).
+`0b06e7212413448f` directory (for `gc`);.
 
 New reports filed, not in 0.1.7: Forest Quest 2 (find's "1 file" count
 against 5 listed), 3 (LLMS.yaml `path` as a list), 4 (name-only across
