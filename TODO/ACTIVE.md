@@ -16,7 +16,8 @@ State (2026-12-30, 21:30Z):
 
 In progress: 0.1.6, a patch tag. The design text is written and committed
 (design: "The call log", "The status line's guard", and the `\|` note
-under "Regular expressions"). No code or tests yet. Steps, each red first:
+under "Regular expressions"). Steps 1 and 2 are done (8957a01, 370 tests).
+Steps, each red first:
 1. `port::Files::append(path, bytes)`: one O_APPEND write, creating the
    file with mode 0600. Real adapter in `system/system_files`, fake in
    `test/fakes/fake_files`, a system test.
@@ -69,6 +70,9 @@ tried again with `\|` as alternation, and the answer says so.
 62 (AthenaSIP): `grep -l` (files only, each with its count of matching
 lines) for "which files mention X" in a few tokens; today `-l` is refused.
 Small, with 61 if it fits.
+66 (Nightcap): `static_cast` (and the other casts, `sizeof`, `alignof`,
+`decltype`, `typeid`) is listed among brief's callees as "not defined in
+the index". They are not calls: leave them out. Small, may ride along.
 
 Next, in order:
 1. The root argument on every tool and verb (Tom: "Both"; then a
@@ -82,6 +86,10 @@ Next, in order:
    node.cpp 1653 and 1663), member chains, typed TS fields, parameters and
    `new` locals, inferred returns, field writes, and sibling members to
    out-of-line definitions. Cases 35, 38 (chain), 41, 46, 47.
+   And 65 (Nightcap): a local with an explicit type and direct
+   initialisation, `Reader in(bytes);` (player_bytes.cpp:180), leaves
+   `in.number()` and the rest name-only between Writer and Reader. Check
+   first whether tree-sitter reads it as a function declarator.
 3. The name-only rules (c), under the LDC's ruling (Decisions):
    - a receiver of a type outside the index is "outside the index:
      <type>", counted apart (Dagda's OrderedWaits::wait 388 and 417 are on
@@ -96,6 +104,13 @@ Next, in order:
    (game_villagers_stores_test.cpp:1077, digests.h:1919) in "159 more".
    Name-only matches in the target's language should come first, and
    receivers known to be other types last or ruled out.
+   And 63 (Nightcap): `brief Standing path=["common/types.ts"]` merges
+   three same-named TS interfaces (two file-local, in BuildView.ts and
+   TownPreview.ts) and credits their uses to the exported one. path must
+   pick the definition; its uses are the files importing it (Streets.ts:9)
+   and its own; the others' uses are left out and counted. TS has no
+   Scope::name, so path is the only chooser; refs needs a way to choose
+   its target too (today its path narrows only the uses).
    And 60 (Ilmarinen): with name-only matches the headline must not open
    "no references" (read as none when deciding a deletion): "0 resolved,
    1 possible". The TS receiver `const api = useApi<IlmarinenApi>()`
@@ -115,6 +130,13 @@ Next, in order:
    - 44: implementations "by name" for bases that resolve by scope.
    - 48: hits labelled with it()/describe() titles.
    - 52: `show <file>` from the first line.
+   - 64 (Nightcap): refs on a CMake target (`nightcap_warnings`,
+     `nightcap_node`) answers "no references" against 8 and 3 uses in
+     `target_link_libraries` and `target_compile_options`. Index target
+     uses in the `target_*` commands, or say CMake uses are not indexed.
+   - Nightcap, still open: map's "402 more not shown" at budget 300 out
+     of 394 files (the count is wrong); find `bottles` gives unrelated
+     close matches (39).
    - 54: counts say when git-ignored text may hold more.
    - (f): refs Agreement::stop; brief's path in TS (12); Lua, YAML
      outlines; map budget fill; uses against lines (21, 27).
@@ -135,7 +157,8 @@ inner suffix; brief of a path points to map.
 Who waits on what:
 - The LDC waits on the 0.1.6 report, then the root-argument design.
 - Every reporter waits on its retest of the groups above. Dannan retests
-  (b), Dagda retests (c), Forest Quest 59 and Ilmarinen 60.
+  (b), Dagda retests (c), Forest Quest 59 and Ilmarinen 60. Nightcap
+  retests 63 to 66 and the map count.
 - Lugh's macro retest waits on Lugh opening, through the LDC.
 - Tom: Q1 and Q5 (below) are still open, their recommendations standing.
 
