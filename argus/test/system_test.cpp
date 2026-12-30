@@ -84,6 +84,22 @@ TEST_F(SystemFilesTest, TheStatusLineEndsAtItsDeadline) {
   EXPECT_EQ(result.out, "argus: status line timed out");
 }
 
+// grep on the command line takes `--path` as find and refs do (Dannan, Forest Quest), and `-n`,
+// grep's habit, as nothing: its lines are always numbered (Ilmarinen).
+TEST_F(SystemFilesTest, GrepTakesPathAndN) {
+  fs::create_directories(_root + "/tree/a");
+  fs::create_directories(_root + "/tree/b");
+  _files.write_atomic(_root + "/tree/a/one.txt", "needle\n");
+  _files.write_atomic(_root + "/tree/b/two.txt", "needle\n");
+  SystemProcess process;
+  const auto result = process.run({"sh", "-c", "cd \"$1/tree\" && git init -q && HOME=\"$1\" exec \"$2\" grep -n needle --path b", "sh", _root, ARGUS_BINARY},
+                                  _root, std::chrono::milliseconds(20000), 4096);
+  EXPECT_TRUE(result.started);
+  EXPECT_EQ(result.status, 0) << result.out;
+  EXPECT_NE(result.out.find("b/two.txt"), std::string::npos) << result.out;
+  EXPECT_EQ(result.out.find("a/one.txt"), std::string::npos) << result.out;
+}
+
 // The design ("A running server upgrades itself"): the built binary, serving a session over a
 // pipe, finds a new binary renamed over its own, checks it, and runs it in place: the same process
 // id, every request answered once and in order, no descriptor carried across, and the store's lock

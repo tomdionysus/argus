@@ -148,6 +148,8 @@ constexpr const char* kGrepUsage =
     "  -i             ignore ASCII case\n"
     "  -F             the pattern is a string, not a regular expression\n"
     "  -C <n>         show n lines of context around each match\n"
+    "  -n             accepted and ignored: every line is numbered\n"
+    "  --path <path>  only under this path or glob, as a path after the pattern; may be repeated\n"
     "  --lang <name>  only files of this language (c, cpp, javascript, typescript, tsx, rust,\n"
     "                 python, shell, markdown, cmake, yaml); may be repeated\n"
     "  --budget <n>   the answer's size in tokens (default 800)\n"
@@ -164,6 +166,7 @@ bool number(std::string_view text, std::size_t& out) {
 int grep_command(World& world, const std::vector<std::string_view>& args, mcp::CallEntry& call) {
   query::GrepRequest request;
   std::vector<std::string_view> positional;
+  std::vector<std::string_view> named_paths;
   bool options = true;
   const auto usage = [](const char* problem) {
     std::fprintf(stderr, "argus grep: %s\n%s", problem, kGrepUsage);
@@ -183,6 +186,11 @@ int grep_command(World& world, const std::vector<std::string_view>& args, mcp::C
       request.ignore_case = true;
     } else if (a == "-F") {
       request.literal = true;
+    } else if (a == "-n") {
+      // grep's habit; every line is numbered already.
+    } else if (a == "--path") {
+      if (!has_value) return usage("--path takes a path");
+      named_paths.push_back(args[++i]);
     } else if (a.starts_with("-C") && a.size() > 2) {
       if (!number(a.substr(2), request.context)) return usage("-C takes a number of lines");
     } else if (a == "-C") {
@@ -207,6 +215,7 @@ int grep_command(World& world, const std::vector<std::string_view>& args, mcp::C
   call.root = r.root;
   const std::string cwd = world.environment.current_directory();
   std::vector<std::string_view> paths(positional.begin() + 1, positional.end());
+  paths.insert(paths.end(), named_paths.begin(), named_paths.end());
   if (paths.empty()) paths.push_back(".");
   for (const auto p : paths) {
     const auto filter = query::relative_filter(r.root, cwd, p);
@@ -513,7 +522,7 @@ int refs_command(World& world, const std::vector<std::string_view>& args, mcp::C
     }
     positional.erase(positional.begin());
   }
-  if (positional.size() != 1) return usage("name one thing");
+  if (positional.size() != 1) return usage(positional.empty() ? "name one thing" : "name one thing; narrow by path with --path");
   request.target = std::string(positional[0]);
 
   Refreshed r;
@@ -758,7 +767,7 @@ int brief_command(World& world, const std::vector<std::string_view>& args, mcp::
       positional.push_back(a);
     }
   }
-  if (positional.size() != 1) return usage("name one thing");
+  if (positional.size() != 1) return usage(positional.empty() ? "name one thing" : "name one thing; narrow by path with --path");
   request.name = std::string(positional[0]);
 
   Refreshed r;
@@ -827,7 +836,7 @@ constexpr const char* kUsage =
     "  grep <regex>   full-text search over every text file\n"
     "  history <x>    commits and blame for a path or symbol (planned, not yet built)\n"
     "  index          build the index of this project, or bring it up to date, and say what it holds\n"
-    "  status         the same, by its older name\n"
+    "  status         index, by its older name\n"
     "  gc [root...]   remove indexes of roots gone or unused, or of the roots named\n"
     "  statusline     a status line for Claude Code: the index and the session's calls\n"
     "  setup claude   register with Claude Code: the tools, the status line, /argus; --remove undoes it\n"
