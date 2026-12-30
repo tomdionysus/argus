@@ -58,6 +58,15 @@ TEST_F(SystemFilesTest, WriteReadMapListRemove) {
   _files.remove(_root + "/a");  // missing is not an error
 }
 
+TEST_F(SystemFilesTest, AppendCreatesPrivatelyAndAddsToTheEnd) {
+  const std::string path = _root + "/log";
+  _files.append(path, "one\n");
+  _files.append(path, "two\n");
+  EXPECT_EQ(_files.read(path, 100).value(), "one\ntwo\n");
+  EXPECT_EQ(fs::status(path).permissions() & fs::perms::all, fs::perms::owner_read | fs::perms::owner_write);
+  EXPECT_THROW(_files.append(_root + "/no/such/dir/log", "x"), std::runtime_error);
+}
+
 TEST_F(SystemFilesTest, LockIsExclusiveAcrossHolders) {
   const std::string path = _root + "/lock";
   auto first = _files.lock(path, std::chrono::milliseconds(0));

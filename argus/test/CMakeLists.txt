@@ -33,6 +33,7 @@ add_executable(argus_tests
   status_test.cpp
   gc_test.cpp
   store_test.cpp
+  call_log_test.cpp
   usage_test.cpp
   warmup_test.cpp
   system_test.cpp

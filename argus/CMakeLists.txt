@@ -33,6 +33,7 @@ add_library(argus_lib STATIC
   mcp/server.cpp
   mcp/status_line.cpp
   mcp/tools.cpp
+  mcp/call_log.cpp
   mcp/usage.cpp
   mcp/warmup.cpp
   query/brief.cpp

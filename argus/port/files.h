@@ -69,6 +69,10 @@ class Files {
 
   // Writes the bytes to a temporary beside the path, flushes it and renames it into place.
   virtual void write_atomic(const std::string& path, std::string_view bytes) = 0;
+  // Appends the bytes in one write to the end of the file, creating it (readable by its owner only)
+  // if missing, so that lines appended by several processes never interleave. Throws
+  // std::runtime_error if it cannot.
+  virtual void append(const std::string& path, std::string_view bytes) = 0;
   virtual void make_directories(const std::string& path) = 0;
   // Removes a file, or a directory and everything under it. Missing is not an error.
   virtual void remove(const std::string& path) = 0;

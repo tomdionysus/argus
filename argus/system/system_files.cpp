@@ -154,6 +154,18 @@ std::vector<port::DirectoryEntry> SystemFiles::list(const std::string& directory
   return out;
 }
 
+void SystemFiles::append(const std::string& path, std::string_view bytes) {
+  Descriptor fd(::open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600));
+  if (fd.get() < 0) throw failure("cannot open", path);
+  // One write, so that another process's line lands before or after this one, never inside it.
+  for (;;) {
+    const ssize_t put = ::write(fd.get(), bytes.data(), bytes.size());
+    if (put < 0 && errno == EINTR) continue;
+    if (put < 0 || static_cast<std::size_t>(put) != bytes.size()) throw failure("cannot append to", path);
+    return;
+  }
+}
+
 void SystemFiles::write_atomic(const std::string& path, std::string_view bytes) {
   const std::string temporary = path + ".tmp." + std::to_string(::getpid()) + "." + std::to_string(_temporaries.fetch_add(1));
   Descriptor fd(::open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644));

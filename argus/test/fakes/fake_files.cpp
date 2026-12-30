@@ -169,6 +169,17 @@ void FakeFiles::write_atomic(const std::string& path, std::string_view bytes) {
   put(path, std::string(bytes));
 }
 
+void FakeFiles::append(const std::string& path, std::string_view bytes) {
+  core::Lock lock(_mutex);
+  ++_writes;
+  auto& entry = _files[path];
+  std::string whole = entry.bytes ? *entry.bytes : std::string();
+  whole += bytes;
+  entry.bytes = std::make_shared<const std::string>(std::move(whole));
+  entry.mtime_ns = ++_tick * 1000;
+  if (entry.inode == 0) entry.inode = static_cast<std::uint64_t>(++_tick);
+}
+
 void FakeFiles::make_directories(const std::string& path) {
   core::Lock lock(_mutex);
   ++_writes;

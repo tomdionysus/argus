@@ -38,6 +38,7 @@ class FakeFiles final : public port::Files {
   std::vector<port::DirectoryEntry> list(const std::string& directory) override;
   std::optional<std::string> real_path(const std::string& path) override;
   void write_atomic(const std::string& path, std::string_view bytes) override;
+  void append(const std::string& path, std::string_view bytes) override;
   void make_directories(const std::string& path) override;
   void remove(const std::string& path) override;
   std::unique_ptr<port::FileLock> lock(const std::string& path, std::chrono::milliseconds deadline) override;

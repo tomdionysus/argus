@@ -46,6 +46,14 @@ TEST(FakeFiles, BehavesLikeAFileSystem) {
   EXPECT_NE(files.lock("/c/lock", std::chrono::milliseconds(5)), nullptr);
 }
 
+TEST(FakeFiles, AppendAddsToTheEnd) {
+  FakeFiles files;
+  files.append("/a/log", "one\n");
+  files.append("/a/log", "two\n");
+  EXPECT_EQ(files.bytes_of("/a/log"), "one\ntwo\n");
+  EXPECT_EQ(files.writes(), 2u);
+}
+
 TEST(FakeProcess, AnswersFromItsScript) {
   FakeProcess process;
   process.answer("git ls-files -z", std::string("a\0b\0", 4));
