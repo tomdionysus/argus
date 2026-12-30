@@ -228,6 +228,7 @@ std::shared_ptr<const Snapshot> Store::read_once(bool& retry) {
     for (std::size_t i = 0; i < reader.file_count(); ++i) {
       const FileRecord record = reader.file(i);
       if (record.kind == core::FileKind::deleted) {
+        if (s > 0) snapshot->_holds_removed = true;
         snapshot->_files.erase(record.path);
       } else {
         snapshot->_files.insert_or_assign(record.path, Snapshot::Located{record, s, static_cast<std::uint32_t>(i)});
@@ -264,7 +265,7 @@ Outcome Store::compact(std::size_t max_segments, std::chrono::milliseconds deadl
   if (!lock) return Outcome::busy;
   const auto current = snapshot();
   Outcome outcome = Outcome::nothing_to_do;
-  if (current->discarded().empty() && current->segments().size() > max_segments) {
+  if (current->discarded().empty() && (current->segments().size() > max_segments || current->holds_removed())) {
     replace(*current, {}, merge(*current));
     outcome = Outcome::published;
   }

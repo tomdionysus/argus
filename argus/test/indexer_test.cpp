@@ -211,6 +211,23 @@ TEST(Indexer, AChangedOrRemovedFileLeavesNoStaleTrigrams) {
   EXPECT_TRUE(holding(w.store, "mai").empty());
 }
 
+// The design: a file that leaves the set leaves the cache at the next fold, below the bound too.
+TEST(Indexer, ARemovedFileLeavesTheCacheAtTheNextFold) {
+  World w;
+  w.files.put(kRoot + "/private.txt", "zanzibarquokka\n");
+  ASSERT_TRUE(w.indexer.refresh(kRoot, w.options).ok);
+  w.files.erase(kRoot + "/private.txt");
+  ASSERT_TRUE(w.indexer.refresh(kRoot, w.options).ok);
+  ASSERT_EQ(w.store.compact(8, std::chrono::milliseconds(100)), store::Outcome::published);
+  for (const auto& entry : w.files.list(kStore)) {
+    const std::string bytes = w.files.bytes_of(kStore + "/" + entry.name);
+    EXPECT_EQ(bytes.find("private.txt"), std::string::npos) << entry.name;
+    EXPECT_EQ(bytes.find("zanzibarquokka"), std::string::npos) << entry.name;
+  }
+  // With nothing removed since, the bound holds again.
+  EXPECT_EQ(w.store.compact(8, std::chrono::milliseconds(100)), store::Outcome::nothing_to_do);
+}
+
 TEST(Indexer, PublishesOnlyTheChangesAndTheRemovals) {
   World w;
   w.indexer.refresh(kRoot, w.options);

@@ -81,6 +81,8 @@ class Snapshot {
   const std::string& discarded() const { return _discarded; }
 
   std::size_t file_count() const { return _files.size(); }
+  // Whether an older segment still holds a file a newer one removed.
+  bool holds_removed() const { return _holds_removed; }
   const Located* find(std::string_view path) const;
   // Every live file, sorted by path.
   std::vector<const Located*> files() const;
@@ -98,6 +100,7 @@ class Snapshot {
   std::vector<SegmentReader> _readers;
   std::unordered_map<std::string_view, Located> _files;
   std::string _discarded;
+  bool _holds_removed = false;
 };
 
 // The bytes of one segment holding every live file of the snapshot, with its trigrams, and no
@@ -123,8 +126,8 @@ class Store {
   // Stamps the store as used at `now` (wall seconds), unless it was stamped within the day.
   void note_use(std::int64_t now);
 
-  // Folds every segment into one when there are more than `max_segments`, and removes the files
-  // no manifest names.
+  // Folds every segment into one when there are more than `max_segments`, or when an older segment
+  // still holds a removed file, and removes the files no manifest names.
   Outcome compact(std::size_t max_segments, std::chrono::milliseconds deadline);
 
  private:

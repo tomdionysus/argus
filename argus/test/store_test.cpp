@@ -231,7 +231,7 @@ TEST(Store, CompactionFoldsSegmentsAndRemovesOrphans) {
   test::FakeFiles files;
   Store store(files, kDir, "/w/r");
   store.publish(files_of({record("a", 1), record("b", 1)}), 1s);
-  store.publish(files_of({record("b", 0, core::FileKind::deleted)}), 1s);
+  store.publish(files_of({record("b", 2)}), 1s);  // replaced, not removed: a removal folds at once
   store.publish(files_of({record("c", 3)}), 1s);
   files.put(kDir + "/00000000000000ff.seg", "an orphan a crashed writer left");
   const auto before = store.snapshot();
@@ -239,10 +239,11 @@ TEST(Store, CompactionFoldsSegmentsAndRemovesOrphans) {
   ASSERT_EQ(store.compact(2, 1s), Outcome::published);
   const auto after = store.snapshot();
   EXPECT_EQ(after->segments().size(), 1u);
-  EXPECT_EQ(paths_of(*after), (std::vector<std::string>{"a", "c"}));
+  EXPECT_EQ(paths_of(*after), (std::vector<std::string>{"a", "b", "c"}));
+  EXPECT_EQ(after->find("b")->record.size, 2u);
   EXPECT_EQ(segment_files(files), (std::vector<std::string>{"0000000000000004.seg"}));
   // A snapshot opened before keeps its view.
-  EXPECT_EQ(paths_of(*before), (std::vector<std::string>{"a", "c"}));
+  EXPECT_EQ(paths_of(*before), (std::vector<std::string>{"a", "b", "c"}));
   EXPECT_EQ(before->find("c")->record.size, 3u);
   EXPECT_EQ(store.compact(1, 1s), Outcome::nothing_to_do);
 }
