@@ -15,8 +15,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "argus/mcp/usage.h"
+#include "argus/port/clock.h"
+#include "argus/port/files.h"
 
 namespace argus::mcp {
 
@@ -25,6 +28,7 @@ struct StatusContext {
   std::string directory;  // workspace.current_dir, else cwd
   std::string model;      // model.display_name
   std::optional<std::int64_t> context_percent;
+  std::string session;  // session_id
 };
 
 // Nothing, with the reason in error, if the input is not JSON or names no directory.
@@ -44,5 +48,12 @@ struct StatusFacts {
 
 // Two lines, the second without a newline after it.
 std::string status_line(const StatusFacts& facts);
+
+// The whole status line from what Claude Code gives on stdin. `cache` is ~/.cache/argus, empty
+// without HOME; `ancestors` the process's, nearest first. Opens no index for writing and refreshes
+// nothing. Given a session id it takes that session's status line lock without waiting, and gives
+// way when another run holds it.
+std::string run_status_line(port::Files& files, const port::Clock& clock, std::string_view input, const std::string& cache,
+                            const std::vector<std::int64_t>& ancestors);
 
 }  // namespace argus::mcp

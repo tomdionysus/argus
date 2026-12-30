@@ -8,8 +8,12 @@
 // The composition root: the one place that names the concrete adapters, builds them and wires
 // them into the components, and stops them in reverse order.
 
+#include <unistd.h>
+
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -48,8 +52,9 @@ using namespace argus;
 using namespace std::chrono_literals;
 
 constexpr std::size_t kMaxConfig = 1 << 20;
-constexpr std::size_t kFoldAbove = 8;            // segments a store keeps before they are folded into one
-constexpr std::int64_t kUnusedFor = 30 * 86400;  // seconds unused after which gc removes a store
+constexpr std::size_t kFoldAbove = 8;  // segments a store keeps before they are folded into one
+constexpr std::int64_t kUnusedFor = 30 * 86400;
+constexpr auto kStatusLineDeadline = std::chrono::seconds(1);  // seconds unused after which gc removes a store
 
 // The adapters every command uses, built once, in dependency order.
 struct World {
@@ -667,8 +672,15 @@ int mcp_command(World& world) {
 }
 
 // The status line Claude Code runs after each event: it reads the session's context as JSON on
-// stdin, and opens no index for writing and refreshes nothing, so that it stays cheap.
+// stdin, and opens no index for writing and refreshes nothing, so that it stays cheap. The whole run,
+// stdin included, has a deadline: a status line that hangs would pile up processes.
 int statusline_command(World& world) {
+  std::thread([] {
+    std::this_thread::sleep_for(kStatusLineDeadline);
+    constexpr std::string_view kTimedOut = "argus: status line timed out";
+    [[maybe_unused]] const auto put = ::write(STDOUT_FILENO, kTimedOut.data(), kTimedOut.size());
+    std::_Exit(0);
+  }).detach();
   constexpr std::size_t kMaxInput = 1 << 20;
   system::StdioStream stream;
   std::string input;
@@ -679,27 +691,8 @@ int statusline_command(World& world) {
     input += line;
     input += '\n';
   }
-  std::string error;
-  const auto context = mcp::parse_status_context(input, error);
-  if (!context) {
-    print("argus: " + error);
-    return 0;
-  }
-  mcp::StatusFacts facts;
-  facts.context = *context;
-  const std::string root = index::find_root(world.files, context->directory);
-  facts.project = root.substr(root.find_last_of('/') + 1);
-  facts.branch = mcp::branch_of(world.files.read(root + "/.git/HEAD", 256).value_or(""));
-  if (const auto where = index::locate(world.environment)) {
-    const std::string directory = store::store_directory(where->cache, root);
-    store::Store store(world.files, directory, root);
-    const auto snapshot = store.snapshot();
-    facts.indexed = snapshot->generation() > 0;
-    facts.files = snapshot->file_count();
-    const std::int64_t now = world.clock.wall_seconds();
-    facts.usage = mcp::read_usage(world.files, directory, world.environment.ancestors(16), mcp::local_day(now, world.clock.utc_offset(now)));
-  }
-  print(mcp::status_line(facts));
+  const auto where = index::locate(world.environment);
+  print(mcp::run_status_line(world.files, world.clock, input, where ? where->cache : std::string(), world.environment.ancestors(16)));
   return 0;
 }
 

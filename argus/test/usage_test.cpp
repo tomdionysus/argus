@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include "argus/mcp/call_log.h"
 #include "argus/mcp/status_line.h"
 #include "argus/test/fakes/fake_files.h"
 #include "argus/test/fakes/fakes.h"
@@ -153,6 +154,7 @@ TEST(StatusLine, ReadsWhatClaudeCodeGives) {
   EXPECT_EQ(context->directory, "/w/r");  // the project the server serves, not the shell's directory
   EXPECT_EQ(context->model, "Opus 5.5");
   EXPECT_EQ(context->context_percent, 42);
+  EXPECT_EQ(context->session, "x");
   context = parse_status_context(R"({"cwd":"/elsewhere","workspace":{"current_dir":"/w/r/net"}})", error);
   ASSERT_TRUE(context.has_value()) << error;
   EXPECT_EQ(context->directory, "/w/r/net");
@@ -174,7 +176,7 @@ TEST(StatusLine, ReadsTheBranchFromHead) {
 
 TEST(StatusLine, ShowsTheIndexAndTheCalls) {
   StatusFacts facts;
-  facts.context = {"/w/r/net", "Opus 5.5", 42};
+  facts.context = {"/w/r/net", "Opus 5.5", 42, ""};
   facts.project = "r";
   facts.branch = "develop";
   facts.indexed = true;
@@ -187,12 +189,61 @@ TEST(StatusLine, ShowsTheIndexAndTheCalls) {
 
 TEST(StatusLine, SaysWhenThereIsNoIndexOrNoServer) {
   StatusFacts facts;
-  facts.context = {"/w/r", "", std::nullopt};
+  facts.context = {"/w/r", "", std::nullopt, ""};
   facts.project = "r";
   facts.usage = {false, 0, 1};
   EXPECT_EQ(status_line(facts),
             "r\n"
             "argus \xC2\xB7 no index yet \xC2\xB7 not serving this session \xC2\xB7 1 call today");
+}
+
+// The design: with a session id, the counts are the call log's, so the command line's calls in a
+// worktree count; the server's record still says whether a server serves the session.
+TEST(StatusLine, CountsFromTheCallLogWhenGivenTheSession) {
+  test::FakeFiles files;
+  test::FakeClock clock;
+  files.put("/w/r/.git/HEAD", "ref: refs/heads/develop\n");
+  CallLog log(files, clock, "/cache/argus/calls");
+  CallEntry e;
+  e.via = "mcp";
+  e.root = "/w/r";
+  e.tool = "find";
+  e.session = "s1";
+  log.record(e);
+  e.via = "cli";
+  e.root = "/w/r/build/wt-row1";
+  log.record(e);
+  e.session = "s2";
+  e.root = "/w/r";
+  log.record(e);
+  const std::string input = R"({"session_id":"s1","workspace":{"project_dir":"/w/r"}})";
+  EXPECT_EQ(run_status_line(files, clock, input, "/cache/argus", {}),
+            "r \xC2\xB7 develop\nargus \xC2\xB7 no index yet \xC2\xB7 2 calls this session \xC2\xB7 3 today");
+  // A session with no calls and no server says so.
+  EXPECT_EQ(run_status_line(files, clock, R"({"session_id":"s9","cwd":"/w/r"})", "/cache/argus", {}),
+            "r \xC2\xB7 develop\nargus \xC2\xB7 no index yet \xC2\xB7 not serving this session \xC2\xB7 3 today");
+  // Without a session id the counts are the server's record, as before.
+  EXPECT_EQ(run_status_line(files, clock, R"({"cwd":"/w/r"})", "/cache/argus", {}),
+            "r \xC2\xB7 develop\nargus \xC2\xB7 no index yet \xC2\xB7 not serving this session \xC2\xB7 0 today");
+}
+
+TEST(StatusLine, ASecondRunForTheSessionGivesWay) {
+  test::FakeFiles files;
+  test::FakeClock clock;
+  files.hold_lock("/cache/argus/calls/statusline-s1.lock", true);
+  EXPECT_EQ(run_status_line(files, clock, R"({"session_id":"s1","cwd":"/w/r"})", "/cache/argus", {}), "argus: status line busy");
+  // A session id is never a path.
+  files.hold_lock("/cache/argus/calls/statusline-___x.lock", true);
+  EXPECT_EQ(run_status_line(files, clock, R"({"session_id":"../x","cwd":"/w/r"})", "/cache/argus", {}), "argus: status line busy");
+  EXPECT_NE(run_status_line(files, clock, R"({"session_id":"s2","cwd":"/w/r"})", "/cache/argus", {}), "argus: status line busy");
+}
+
+TEST(StatusLine, SaysWhatItCouldNotRead) {
+  test::FakeFiles files;
+  test::FakeClock clock;
+  EXPECT_EQ(run_status_line(files, clock, "", "/cache/argus", {}).substr(0, 7), "argus: ");
+  // Without HOME there is no index and no log, and still a line.
+  EXPECT_EQ(run_status_line(files, clock, R"({"cwd":"/w/r"})", "", {}), "r\nargus \xC2\xB7 no index yet \xC2\xB7 not serving this session \xC2\xB7 0 today");
 }
 
 }  // namespace

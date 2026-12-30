@@ -7,9 +7,15 @@
 
 #include "argus/mcp/status_line.h"
 
+#include <chrono>
+#include <exception>
+#include <memory>
 #include <vector>
 
+#include "argus/index/file_set.h"
+#include "argus/mcp/call_log.h"
 #include "argus/mcp/json.h"
+#include "argus/store/store.h"
 
 namespace argus::mcp {
 namespace {
@@ -75,6 +81,7 @@ std::optional<StatusContext> parse_status_context(std::string_view json, std::st
   context.directory = directory->text();
   if (const Json* model = member(*value, "model", "display_name"); model != nullptr && model->is_string()) context.model = model->text();
   if (const Json* used = member(*value, "context_window", "used_percentage"); used != nullptr) context.context_percent = rounded(*used);
+  if (const Json* session = value->find("session_id"); session != nullptr && session->is_string()) context.session = session->text();
   return context;
 }
 
@@ -96,6 +103,56 @@ std::string status_line(const StatusFacts& facts) {
       counted(facts.usage.today, "call today", "today"),
   });
   return first + "\n" + second;
+}
+
+std::string run_status_line(port::Files& files, const port::Clock& clock, std::string_view input, const std::string& cache,
+                            const std::vector<std::int64_t>& ancestors) {
+  std::string error;
+  const auto context = parse_status_context(input, error);
+  if (!context) return "argus: " + error;
+  const std::string calls = cache.empty() ? std::string() : cache + "/" + std::string(calls_directory);
+  // One run at a time for a session: a second that finds the first still going gives way.
+  std::unique_ptr<port::FileLock> held;
+  if (!calls.empty() && !context->session.empty()) {
+    std::string name = context->session;
+    for (char& c : name) {
+      const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-';
+      if (!plain) c = '_';
+    }
+    try {
+      files.make_directories(calls);
+      held = files.lock(calls + "/statusline-" + name + ".lock", std::chrono::milliseconds(0));
+    } catch (const std::exception&) {
+      // A log that cannot be reached leaves the counts to the server's record.
+    }
+    if (!held && files.stat(calls).directory) return "argus: status line busy";
+  }
+
+  StatusFacts facts;
+  facts.context = *context;
+  const std::string root = index::find_root(files, context->directory);
+  facts.project = root.substr(root.find_last_of('/') + 1);
+  try {
+    facts.branch = branch_of(files.read(root + "/.git/HEAD", 256).value_or(""));
+  } catch (const std::exception&) {
+  }
+  if (!cache.empty()) {
+    const std::string directory = store::store_directory(cache, root);
+    store::Store store(files, directory, root);
+    const auto snapshot = store.snapshot();
+    facts.indexed = snapshot->generation() > 0;
+    facts.files = snapshot->file_count();
+    const std::int64_t now = clock.wall_seconds();
+    const std::int64_t day = local_day(now, clock.utc_offset(now));
+    facts.usage = read_usage(files, directory, ancestors, day);
+    if (!context->session.empty()) {
+      const auto counts = count_calls(files, calls, context->session, root, day);
+      facts.usage.session = counts.session;
+      facts.usage.today = counts.today;
+      facts.usage.serving = facts.usage.serving || counts.session > 0;
+    }
+  }
+  return status_line(facts);
 }
 
 }  // namespace argus::mcp
