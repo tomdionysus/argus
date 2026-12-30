@@ -10,7 +10,7 @@ date before the answer is given.
 It serves its tools over MCP on stdio, which any agent host can register, and
 the same verbs on the command line, which any agent with a shell can run.
 
-Status: 0.1.4, for macOS and Linux. It serves `map`,
+Status: 0.1.5, for macOS and Linux. It serves `map`,
 `find`, `show`, `brief`, `refs` and `grep`; `history` is not built yet.
 
 ## Install it and use it with Claude Code
@@ -267,15 +267,25 @@ use on the deriving type resolves to the base's definition. A use on a base
 type reaches an override only where the call is dispatched, which the text
 does not say: an override's answer lists those apart, under `through a
 base:`, between the resolved and those matched by name only. A name with no
-scope takes the best judgement over every definition of it; a name the index
-does not define is matched by name alone, and the heading says so. Nothing
+scope takes the best judgement over every definition of it, and its resolved
+uses are grouped under the definition each resolves to (`to
+dannan::Founding::stop  (dannan/founding.h:40):`). A receiver takes its type
+only from definitions in its own language, and a shell function's scope is
+its file: a call is to its own file's function, else to a sourced file's.
+With one definition of the name, the uses the rules rule out are counted as
+"something else named" it, not as another definition's. A scoped name whose
+scope the index holds as a type without that member is a miss, answered with
+the type's members; a name the index does not define at all is matched by
+name alone, and the heading says so. Nothing
 here is a compiler: overloads, templates and argument-dependent lookup are
 not followed, and an include is resolved by its path.
 
 With `callees` it gives, for each definition of the name (narrowed by
 `--path` or a scoped name), the names called inside it, with the lines each
-is called on and the definition the calls resolve to; where the text cannot
-decide, `by name:` and the candidates; or "not defined in the index".
+is called on and the definition the calls resolve to; a call through a base
+gives `through a base:` and the overrides it may reach, never one of them
+alone; where the text cannot decide, `by name:` and the candidates; or "not
+defined in the index".
 
 With `implementations` it gives the classes, structs, interfaces and impls
 that name it as a base or an interface, by file, each with its signature;

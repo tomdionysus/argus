@@ -109,15 +109,14 @@ Row row_of(Resolver& resolver, std::string_view path, const JudgedFile& file) {
 }
 
 // `5 calls; 1 more through a base; 2 more matched by name only`, or `none`.
-std::string counted(const Uses& uses, bool calls, std::size_t left_out, std::string_view name) {
+std::string counted(const Uses& uses, bool calls, std::size_t left_out, std::string_view name, bool others) {
   const std::size_t* c = uses.counts;
   if (c[0] + c[1] + c[2] + left_out == 0) return "none";
   std::string text = c[0] > 0 ? plural(c[0], calls ? "call" : "reference", calls ? "calls" : "references") : calls ? "no calls" : "no references";
   if (c[1] > 0) text += "; " + std::to_string(c[1]) + (c[0] > 0 ? " more" : "") + " through a base";
   if (c[2] > 0) text += "; " + std::to_string(c[2]) + (c[0] + c[1] > 0 ? " more" : "") + " matched by name only";
   if (left_out > 0) {
-    text += "; " + plural(left_out, calls ? "call" : "reference", calls ? "calls" : "references") + (left_out == 1 ? " to another `" : " to other `") +
-            std::string(name) + (left_out == 1 ? "`" : "`s") + " left out";
+    text += "; " + left_out_text(left_out, calls, name, others);
   }
   return text;
 }
@@ -228,7 +227,8 @@ BriefOutcome brief(port::Files& files, const std::string& root, const store::Sna
     chosen.push_back(i);
   }
   if (chosen.empty()) {
-    out.text = "no definition named " + request.name + "\n";
+    std::string miss = request.paths.empty() && request.name.size() != name.size() ? scoped_miss(snapshot, resolver, request.name, name) : std::string();
+    out.text = miss.empty() ? "no definition named " + request.name + "\n" : std::move(miss);
     return out;
   }
 
@@ -273,7 +273,8 @@ BriefOutcome brief(port::Files& files, const std::string& root, const store::Sna
   }
 
   std::vector<Section> sections;
-  sections.push_back({std::string(calls ? "callers: " : "used in: ") + counted(outside, calls, judged.left_out, name), std::move(outside.rows), kAskRefs});
+  sections.push_back(
+      {std::string(calls ? "callers: " : "used in: ") + counted(outside, calls, judged.left_out, name, set.all.size() > 1), std::move(outside.rows), kAskRefs});
 
   if (calls) {
     Section section{"calls:", {}, kAskRefs};
@@ -320,7 +321,7 @@ BriefOutcome brief(port::Files& files, const std::string& root, const store::Sna
     if (!section.rows.empty()) sections.push_back(std::move(section));
   }
 
-  sections.push_back({"tests: " + counted(tests, calls, 0, name), std::move(tests.rows), kAskRefs});
+  sections.push_back({"tests: " + counted(tests, calls, 0, name, false), std::move(tests.rows), kAskRefs});
 
   const std::size_t limit = std::clamp<std::size_t>(request.budget, 50, core::max_budget) * 4;
   out.text = head + laid_out(sections, limit > head.size() ? limit - head.size() : 0);

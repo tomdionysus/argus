@@ -21,11 +21,19 @@ using Located = store::Snapshot::Located;
 using core::OccurrenceForm;
 using core::SymbolKind;
 
-constexpr std::size_t max_depth = 8;    // bases followed above a type
-constexpr std::size_t max_walks = 64;   // files whose includers one query works out
-constexpr std::size_t max_judged = 32;  // definitions a use is judged against; past it, by name
+constexpr std::size_t max_depth = 8;     // bases followed above a type
+constexpr std::size_t max_walks = 64;    // files whose includers one query works out
+constexpr std::size_t max_judged = 128;  // definitions a use is judged against; past it, by name
+constexpr std::size_t max_members = 24;  // members a scoped miss names
 
 bool c_family(core::Language language) { return language == core::Language::c || language == core::Language::cpp; }
+
+bool script(core::Language language) {
+  return language == core::Language::javascript || language == core::Language::typescript || language == core::Language::tsx;
+}
+
+// Whether a name written in one language may be bound to a definition written in the other.
+bool one_family(core::Language a, core::Language b) { return a == b || (c_family(a) && c_family(b)) || (script(a) && script(b)); }
 
 // A kind whose definitions hold members.
 bool holds_members(SymbolKind kind) {
@@ -179,9 +187,11 @@ bool Resolver::is_type(std::string_view qualified) {
 
 Candidates Resolver::candidates(std::string_view name) {
   Candidates set;
-  std::map<std::string_view, std::size_t> at;
+  // A shell function has no scope but its file: two scripts' `log`s are two candidates.
+  std::map<std::pair<std::string_view, std::string_view>, std::size_t> at;
   for (const Definition& d : named(name)) {
-    const auto [it, added] = at.emplace(d.symbol.qualified, set.all.size());
+    const std::string_view file = d.file->record.language == core::Language::shell ? std::string_view(d.file->record.path) : std::string_view();
+    const auto [it, added] = at.emplace(std::pair{std::string_view(d.symbol.qualified), file}, set.all.size());
     if (added) {
       Candidate c;
       c.qualified = d.symbol.qualified;
@@ -516,10 +526,13 @@ Sure Resolver::bare(const Use& use, Candidates& set, std::size_t which) {
 // The type an access through `receiver` reaches, a receiver that is no local: a field of the type
 // the use is in, a variable, or a field every type declares alike. Empty when the index does not
 // say.
-std::string Resolver::receiver_type(std::string_view receiver, bool arrow, const Place& at) {
+std::string Resolver::receiver_type(std::string_view receiver, bool arrow, const Place& at, core::Language language) {
   const bool dotted = receiver.starts_with('.');
   if (dotted) receiver.remove_prefix(1);
-  const auto& found = named(receiver);
+  std::vector<Definition> found;
+  for (const Definition& d : named(receiver)) {
+    if (one_family(d.file->record.language, language)) found.push_back(d);
+  }
   const auto reached = [&](const Definition& d) {
     const core::Language written = d.file->record.language;
     return lang::reached_type(written, lang::declared_type(written, d.symbol.signature, receiver), arrow);
@@ -568,7 +581,7 @@ Sure Resolver::judge(const Use& use, Candidates& set, std::size_t which) {
       if (!c.member) return c_family(language) ? Sure::ruled_out : Sure::by_name;
       const Place at = place(use);
       if (use.via == "this" || use.via == "self") return at.type.empty() ? Sure::by_name : through(at.type, use, set, which, false);
-      const std::string type = receiver_type(use.via, use.form == OccurrenceForm::pointed, at);
+      const std::string type = receiver_type(use.via, use.form == OccurrenceForm::pointed, at, language);
       if (!type.empty()) return through(type, use, set, which, false);
       if (!c_family(language) && !use.via.starts_with('.')) return scoped(use.via, use, set, which);  // `Type.name`
       return Sure::by_name;
@@ -577,6 +590,43 @@ Sure Resolver::judge(const Use& use, Candidates& set, std::size_t which) {
       return bare(use, set, which);
   }
   return Sure::by_name;
+}
+
+std::string scoped_miss(const store::Snapshot& snapshot, Resolver& resolver, std::string_view target, std::string_view name) {
+  std::string_view scope = target.substr(0, target.size() - name.size());
+  if (scope.ends_with("::")) {
+    scope.remove_suffix(2);
+  } else if (scope.ends_with('.')) {
+    scope.remove_suffix(1);
+  }
+  if (scope.empty()) return {};
+  const std::string_view scope_name = last_part(scope);
+  for (const Definition& d : definitions_named(snapshot, scope)) {
+    if (!holds_members(d.symbol.kind) || d.symbol.name != scope_name || !ends_scoped(d.symbol.qualified, scope)) continue;
+    const std::vector<core::Symbol>& symbols = resolver.symbols(d.file);
+    std::vector<std::string_view> members;
+    for (std::size_t i = 0; i < symbols.size(); ++i) {
+      if (symbols[i].qualified != d.symbol.qualified || symbols[i].span.first_line != d.symbol.span.first_line) continue;
+      for (const core::Symbol& m : symbols) {
+        if (m.parent == static_cast<std::int32_t>(i) && std::find(members.begin(), members.end(), m.name) == members.end()) members.push_back(m.name);
+      }
+      break;
+    }
+    std::string text = "no definition named " + std::string(target) + "; " + std::string(d.symbol.qualified) + "  (" + std::string(d.file->record.path) + ":" +
+                       std::to_string(d.symbol.span.first_line) + ") has ";
+    if (members.empty()) return text + "no members\n";
+    text += std::to_string(members.size()) + (members.size() == 1 ? " member: " : " members: ");
+    for (std::size_t k = 0; k < members.size() && k < max_members; ++k) text += (k == 0 ? "" : ", ") + std::string(members[k]);
+    if (members.size() > max_members) text += ", ...";
+    return text + "\n";
+  }
+  return {};
+}
+
+std::string left_out_text(std::size_t n, bool calls, std::string_view name, bool others) {
+  std::string text = std::to_string(n) + (calls ? (n == 1 ? " call" : " calls") : (n == 1 ? " reference" : " references"));
+  if (!others) return text + " to something else named `" + std::string(name) + "` left out";
+  return text + (n == 1 ? " to another `" : " to other `") + std::string(name) + (n == 1 ? "`" : "`s") + " left out";
 }
 
 Judged judged_uses(const store::Snapshot& snapshot, Resolver& resolver, Candidates& set, const std::vector<std::size_t>& targets, std::string_view name,
@@ -591,12 +641,14 @@ Judged judged_uses(const store::Snapshot& snapshot, Resolver& resolver, Candidat
       const std::string_view path = file->record.path;
       if (!paths.empty() && std::none_of(paths.begin(), paths.end(), [&](const std::string& f) { return path_matches(f, path); })) continue;
       Sure sure = Sure::by_name;
+      std::size_t owner = 0;
       if (targets.size() > max_judged) {
         if (r.form == core::OccurrenceForm::local) sure = Sure::ruled_out;
       } else if (!targets.empty()) {
         sure = Sure::ruled_out;
         for (const std::size_t target : targets) {
           sure = std::max(sure, resolver.judge({file, r.line, r.form, r.via}, set, target));
+          owner = target;
           if (sure == Sure::resolved) break;
         }
       }
@@ -607,6 +659,7 @@ Judged judged_uses(const store::Snapshot& snapshot, Resolver& resolver, Candidat
       JudgedFile& entry = out.files[path];
       entry.file = file;
       entry.lines[sure == Sure::resolved ? 0 : sure == Sure::related ? 1 : 2].push_back(r.line);
+      if (sure == Sure::resolved) entry.owners.push_back(owner);
     }
   }
   return out;

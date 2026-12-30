@@ -219,6 +219,9 @@ TEST(Brief, SaysWhenNothingIsNamed) {
   out = w.run({.name = "Other::open"});
   ASSERT_TRUE(out.ok) << out.error;
   EXPECT_EQ(out.text, "no definition named Other::open\n");
+  out = w.run({.name = "Session::close"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.rfind("no definition named Session::close; net::Session  (net/session.h:", 0), 0u) << out.text;
   out = w.run({.name = ""});
   EXPECT_FALSE(out.ok);
   EXPECT_EQ(out.error, "brief needs a name");

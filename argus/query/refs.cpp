@@ -194,8 +194,8 @@ bool passes(const std::vector<std::string>& paths, std::string_view path) {
   return paths.empty() || std::any_of(paths.begin(), paths.end(), [&](const std::string& f) { return path_matches(f, path); });
 }
 
-// Whose a call is: the one definition it resolves to, else the candidates it matches by name,
-// else nothing the index defines.
+// Whose a call is: the one definition it resolves to, else the overrides it reaches through a
+// base, else the candidates it matches by name, else nothing the index defines.
 std::string whose(Resolver& resolver, Candidates& set, const Use& use) {
   std::vector<std::size_t> resolved;
   std::vector<std::size_t> matched;
@@ -212,10 +212,11 @@ std::string whose(Resolver& resolver, Candidates& set, const Use& use) {
     const Definition& d = set.all[i].definitions.front();
     return std::string(d.file->record.path) + ":" + std::to_string(d.symbol.span.first_line) + "  " + std::string(d.symbol.qualified);
   };
-  if (resolved.size() == 1) return place_of(resolved[0]);
+  // Through a base the call may reach any override, so even a single one is no answer.
+  if (resolved.size() == 1 && best == Sure::resolved) return place_of(resolved[0]);
   const auto& some = resolved.empty() ? matched : resolved;
   if (some.empty()) return "not defined in the index";
-  std::string text = "by name: ";
+  std::string text = resolved.empty() ? "by name: " : best == Sure::related ? "through a base: " : "by name: ";
   for (std::size_t k = 0; k < some.size() && k < max_candidates; ++k) text += (k == 0 ? "" : "; ") + place_of(some[k]);
   if (some.size() > max_candidates) text += ", and " + std::to_string(some.size() - max_candidates) + " more";
   return text;
@@ -227,11 +228,12 @@ RefsOutcome callees(const store::Snapshot& snapshot, const RefsRequest& request,
   RefsOutcome out;
   out.ok = true;
   const auto definitions = definitions_of(snapshot, name, request.target);
+  Resolver resolver(snapshot);
   if (definitions.empty()) {
-    out.text = "no definition named " + request.target + "\n";
+    std::string miss = request.target.size() != name.size() ? scoped_miss(snapshot, resolver, request.target, name) : std::string();
+    out.text = miss.empty() ? "no definition named " + request.target + "\n" : std::move(miss);
     return out;
   }
-  Resolver resolver(snapshot);
   core::Answer answer(request.budget);
   std::size_t blocks = 0;
   for (const Definition& d : definitions) {
@@ -456,6 +458,13 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
   for (std::size_t i = 0; i < set.all.size(); ++i) {
     if (request.target.size() == name.size() || ends_scoped(set.all[i].qualified, request.target)) targets.push_back(i);
   }
+  if (targets.empty() && request.target.size() != name.size()) {
+    if (std::string miss = scoped_miss(snapshot, resolver, request.target, name); !miss.empty()) {
+      out.ok = true;
+      out.text = std::move(miss);
+      return out;
+    }
+  }
 
   // Each live file's hit lines, by path, in three groups: resolved, through a base, and matched
   // by name only; a line once for each hit it holds.
@@ -464,6 +473,7 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
     std::string_view path;
     core::Origin origin = core::Origin::own;
     std::vector<std::uint32_t> lines[groups];
+    std::vector<std::size_t> owners;  // beside lines[0]
     std::shared_ptr<const port::Mapped> mapped;
   };
   Judged judged = judged_uses(snapshot, resolver, set, targets, name, request.kind == RefsKind::callers, request.paths);
@@ -479,6 +489,7 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
       used[group] = used[group] || !file.lines[group].empty();
       entry.lines[group] = std::move(file.lines[group]);
     }
+    entry.owners = std::move(file.owners);
     entries.push_back(std::move(entry));
   }
 
@@ -488,16 +499,48 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
   std::vector<Entry*> listed;
   for (Entry& entry : entries) listed.push_back(&entry);
   std::stable_sort(listed.begin(), listed.end(), [](const Entry* a, const Entry* b) { return a->origin < b->origin; });
-  core::Answer answer(request.budget);
+  const auto places_of = [&](const Candidate& c) {
+    std::string places;
+    for (std::size_t i = 0; i < c.definitions.size() && i < max_places; ++i) {
+      places += (i == 0 ? "" : ", ") + std::string(c.definitions[i].file->record.path) + ":" + std::to_string(c.definitions[i].symbol.span.first_line);
+    }
+    if (c.definitions.size() > max_places) places += ", ...";
+    return places;
+  };
+
+  // The parts in order: the resolved hits, once for each target they resolve to when the target
+  // names several definitions, then those through a base, then those matched by name only.
+  struct Part {
+    std::size_t group = 0;
+    std::optional<std::size_t> owner;
+    std::string title;
+  };
+  std::vector<Part> parts;
+  if (targets.size() > 1 && used[0]) {
+    for (const std::size_t t : targets) {
+      const bool owns =
+          std::any_of(entries.begin(), entries.end(), [&](const Entry& e) { return std::find(e.owners.begin(), e.owners.end(), t) != e.owners.end(); });
+      if (owns) parts.push_back({0, t, "to " + std::string(set.all[t].qualified) + "  (" + places_of(set.all[t]) + "):"});
+    }
+  } else {
+    parts.push_back({0, std::nullopt, ""});
+  }
   const bool several = used[0] + used[1] + used[2] > 1;
-  const char* const titles[groups] = {"", "through a base:", "matched by name only:"};
+  parts.push_back({1, std::nullopt, several ? "through a base:" : ""});
+  parts.push_back({2, std::nullopt, several ? "matched by name only:" : ""});
+
+  core::Answer answer(request.budget);
   std::size_t counts[groups] = {0, 0, 0};
-  for (std::size_t group = 0; group < groups; ++group) {
-    bool titled = group == 0 || !several;
+  for (const Part& part : parts) {
+    const std::size_t group = part.group;
+    bool titled = part.title.empty();
     for (Entry* const listed_entry : listed) {
       Entry& entry = *listed_entry;
       const std::string_view path = entry.path;
-      std::vector<std::uint32_t>& hits = entry.lines[group];
+      std::vector<std::uint32_t> hits;
+      for (std::size_t k = 0; k < entry.lines[group].size(); ++k) {
+        if (!part.owner || entry.owners[k] == *part.owner) hits.push_back(entry.lines[group][k]);
+      }
       if (hits.empty()) continue;
       if (!entry.mapped) {
         try {
@@ -522,7 +565,7 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
         label_width = std::max(label_width, labels[k].size());
       }
       const std::size_t width = 2 + std::to_string(lines.back()).size();
-      if (!titled) answer.line(titles[group], 0);
+      if (!titled) answer.line(part.title, 0);
       titled = true;
       answer.line(std::string(path), 0);
       for (std::size_t k = 0; k < lines.size(); ++k) {
@@ -551,20 +594,12 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
     return out;
   }
   std::string who = request.target + ", which names " + plural(targets.size(), "definition", "definitions");
-  if (targets.size() == 1) {
-    const Candidate& c = set.all[targets[0]];
-    std::string places;
-    for (std::size_t i = 0; i < c.definitions.size() && i < max_places; ++i) {
-      places += (i == 0 ? "" : ", ") + std::string(c.definitions[i].file->record.path) + ":" + std::to_string(c.definitions[i].symbol.span.first_line);
-    }
-    if (c.definitions.size() > max_places) places += ", ...";
-    who = std::string(c.qualified) + "  (" + places + ")";
-  }
+  if (targets.size() == 1) who = std::string(set.all[targets[0]].qualified) + "  (" + places_of(set.all[targets[0]]) + ")";
   std::string head = counts[0] > 0 ? counted(counts[0]) + " to " + who : none + who;
   if (counts[1] > 0) head += "; " + std::to_string(counts[1]) + (counts[0] > 0 ? " more" : "") + " through a base";
   if (counts[2] > 0) head += "; " + std::to_string(counts[2]) + (counts[0] + counts[1] > 0 ? " more" : "") + " matched by name only";
   if (left_out > 0) {
-    head += "; " + counted(left_out) + (left_out == 1 ? " to another `" : " to other `") + std::string(name) + (left_out == 1 ? "`" : "`s") + " left out";
+    head += "; " + left_out_text(left_out, calls, name, set.all.size() > 1);
   }
   out.text = head + "\n" + answer.finish("a path");
   return out;

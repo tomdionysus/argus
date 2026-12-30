@@ -109,6 +109,20 @@ TEST(Refs, ListsCallees) {
   EXPECT_EQ(out.text, "no definition named nothing\n");
 }
 
+// A call through a base the index does not define is no one override's, least of all a test
+// fixture's: the callee says it goes through a base and names the overrides (49, Dagda's
+// `_context.readiness()` on a `dannan::Context&`).
+TEST(Refs, ACalleeThroughAnUnindexedBaseIsMarked) {
+  World w;
+  w.files.put(kRoot + "/test/checked.h", "class Checked final : public ext::Context {\n public:\n  int readiness() override;\n};\n");
+  w.files.put(kRoot + "/node.cpp", "class Node {\n  ext::Context& _context;\n  int health() { return _context.readiness(); }\n};\n");
+  const auto out = w.run({.target = "health", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 name called by Node::health  (node.cpp:3)\n"
+            "  readiness  3  through a base: test/checked.h:3  Checked::readiness\n");
+}
+
 // Every reference, calls or not, narrowed by path; an edit is seen, its old copy not.
 TEST(Refs, ListsEveryReference) {
   World w;
@@ -159,8 +173,26 @@ TEST(Refs, SaysWhenTheNameIsShared) {
   out = w.run({.target = "open", .kind = RefsKind::callers, .paths = {"test"}});
   EXPECT_EQ(out.text,
             "1 call to open, which names 2 definitions\n"
+            "to net::Session::open  (net/session.h:5):\n"
             "test/session_test.cpp\n"
             "  4  TEST(Session, OpensOnce)  EXPECT_TRUE(session.open(\"peer\"));\n");
+}
+
+// A scoped name whose scope the index defines, without that member, is a miss: it is answered as
+// find answers it, naming the scope's members, not with the bare name's uses (33). A scope
+// outside the index (`std::sort`) still has its name's uses matched by name.
+TEST(Refs, AScopedMissNamesTheScopesMembers) {
+  World w;
+  auto out = w.run({.target = "Session::close", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 0u);
+  EXPECT_EQ(out.text, "no definition named Session::close; net::Session  (net/session.h:2) has 2 members: Session, open\n");
+  out = w.run({.target = "Session::close", .kind = RefsKind::uses});
+  EXPECT_EQ(out.text, "no definition named Session::close; net::Session  (net/session.h:2) has 2 members: Session, open\n");
+  out = w.run({.target = "Session::close", .kind = RefsKind::callees});
+  EXPECT_EQ(out.text, "no definition named Session::close; net::Session  (net/session.h:2) has 2 members: Session, open\n");
+  out = w.run({.target = "ext::Pipe::open", .kind = RefsKind::callers, .paths = {"net"}});
+  EXPECT_EQ(out.hits, 4u) << out.text;
 }
 
 TEST(Refs, CutsAtTheBudget) {
@@ -320,6 +352,83 @@ void add_rivals(World& w) {
               "}  // namespace io\n");
 }
 
+// A receiver is typed only from definitions in its own language: a TypeScript local named `api`
+// is never a C++ field named `api`, so its call is not left out as another's (Ilmarinen's whoami).
+TEST(Refs, AReceiverTakesNoTypeFromAnotherLanguage) {
+  World w;
+  w.files.put(kRoot + "/web/api.ts", "export class Api {\n  whoami(): string { return \"\"; }\n}\n");
+  w.files.put(kRoot + "/web/screen.ts", "function screen() {\n  const api = use<Api>();\n  return api.whoami();\n}\n");
+  w.files.put(kRoot + "/svc/fixture.cpp",
+              "struct Service {};\n"
+              "struct Fixture {\n"
+              "  std::shared_ptr<Service> api;\n"
+              "};\n");
+  const auto out = w.run({.target = "Api.whoami", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 1u) << out.text;
+  EXPECT_EQ(out.text.find("left out"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("  3  screen  return api.whoami();\n"), std::string::npos) << out.text;
+}
+
+// A bare receiver is a local, or a field of the type the use is in: never a field of an unrelated
+// type that happens to share its name (43, within one language).
+TEST(Refs, ABareReceiverIsNoUnrelatedTypesField) {
+  World w;
+  w.files.put(kRoot + "/web/api.ts", "export class Api {\n  whoami(): string { return \"\"; }\n}\n");
+  w.files.put(kRoot + "/web/screen.ts", "function screen() {\n  const api = use<Api>();\n  return api.whoami();\n}\n");
+  w.files.put(kRoot + "/web/fixture.ts", "class Service {}\nclass Fixture {\n  api: Service;\n}\n");
+  auto out = w.run({.target = "Api.whoami", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 1u) << out.text;
+  EXPECT_EQ(out.text.find("left out"), std::string::npos) << out.text;
+
+  w.files.put(kRoot + "/svc/api.h", "struct Api {\n  int whoami();\n};\nstruct Service {};\nstruct Fixture {\n  Service api;\n};\n");
+  w.files.put(kRoot + "/svc/screen.cpp", "#include \"svc/api.h\"\nint screen() {\n  auto api = make();\n  return api.whoami();\n}\n");
+  out = w.run({.target = "Api::whoami", .kind = RefsKind::callers, .paths = {"svc"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 1u) << out.text;
+  EXPECT_EQ(out.text.find("left out"), std::string::npos) << out.text;
+}
+
+// A call inside a method of the same name, on a callback's parameter, is no recursion and no
+// other language's: it is in the caller lists of both definitions, by name (37, Forest Quest).
+TEST(Refs, ACallbackParameterCallIsListed) {
+  World w;
+  w.files.put(kRoot + "/web/keeper.ts", "export class Keeper {\n  tend(at: number): void {}\n}\n");
+  w.files.put(kRoot + "/web/game.ts",
+              "class Game {\n"
+              "  keepers: Keeper[] = []\n"
+              "  tend(): void {\n"
+              "    this.keepers.map((k, place) => k.tend(place))\n"
+              "  }\n"
+              "}\n");
+  w.files.put(kRoot + "/game/forest.h", "struct Spot {};\nstruct Forest {\n  Spot k;\n};\n");
+  for (const char* target : {"Keeper.tend", "Game.tend"}) {
+    const auto out = w.run({.target = target, .kind = RefsKind::callers});
+    ASSERT_TRUE(out.ok) << out.error;
+    EXPECT_NE(out.text.find("  4  Game.tend  this.keepers.map((k, place) => k.tend(place))\n"), std::string::npos) << target << "\n" << out.text;
+  }
+}
+
+// With one definition of a name, a call the rules rule out (its receiver is of a type without the
+// name) is no other definition's: it is counted as something else of that name (43, 50).
+TEST(Refs, AUseRuledOutWithOneDefinitionIsNotAnothers) {
+  World w;
+  w.files.put(kRoot + "/io/pipe.cpp",
+              "#include \"net/session.h\"\n"
+              "struct Pipe {};\n"
+              "void drain(Pipe& p, net::Session& s) {\n"
+              "  p.open(\"x\");\n"
+              "  s.open(\"y\");\n"
+              "}\n");
+  const auto out = w.run({.target = "Session::open", .kind = RefsKind::callers, .paths = {"io"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to net::Session::open  (net/session.h:5); 1 call to something else named `open` left out\n"
+            "io/pipe.cpp\n"
+            "  5  drain  s.open(\"y\");\n");
+}
+
 // The design: a use is resolved by the scope rules where they can decide and is otherwise matched
 // by name, each hit marked as one or the other. A call on a receiver of the target's type is the
 // target's; one on another known type, or through another scope, is left out and counted; one on
@@ -343,6 +452,55 @@ TEST(Refs, ResolvesACallByItsReceiver) {
             "1 call to io::File::open  (io/file.h:3); 1 more matched by name only; 2 calls to other `open`s left out\n"
             "io/copy.cpp\n"
             "  6  copy  from.open();\n"
+            "matched by name only:\n"
+            "io/copy.cpp\n"
+            "  8  copy  other.open();\n");
+}
+
+// A shell call is to its own file's function, else to one a sourced file defines: two scripts that
+// each define `log` are not each other's callers (40, AthenaSIP). A script that defines none and
+// sources none may be sourced by either, so its call is matched by name.
+TEST(Refs, AShellCallIsItsOwnFilesOrASourcedFiles) {
+  World w;
+  w.files.put(kRoot + "/bin/a.sh", "log() { echo a; }\nlog start\n");
+  w.files.put(kRoot + "/bin/b.sh", "log() { echo b; }\nlog start\n");
+  w.files.put(kRoot + "/bin/c.sh", "source \"$(dirname \"$0\")/a.sh\"\nlog go\n");
+  w.files.put(kRoot + "/bin/d.sh", "log free\n");
+  const auto out = w.run({.target = "log", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "3 calls to log, which names 2 definitions; 1 more matched by name only\n"
+            "to log  (bin/a.sh:1):\n"
+            "bin/a.sh\n"
+            "  2  log start\n"
+            "bin/c.sh\n"
+            "  2  log go\n"
+            "to log  (bin/b.sh:1):\n"
+            "bin/b.sh\n"
+            "  2  log start\n"
+            "matched by name only:\n"
+            "bin/d.sh\n"
+            "  1  log free\n");
+}
+
+// The resolved calls of a name with several definitions are grouped by the one each resolves to,
+// so `refs callers stop` says what each call stops (55, Dannan).
+TEST(Refs, GroupsResolvedCallsByTheirDefinition) {
+  World w;
+  add_rivals(w);
+  const auto out = w.run({.target = "open", .kind = RefsKind::callers, .paths = {"io"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "3 calls to open, which names 3 definitions; 1 more matched by name only\n"
+            "to io::File::open  (io/file.h:3):\n"
+            "io/copy.cpp\n"
+            "  6  copy  from.open();\n"
+            "to io::open  (io/file.h:5):\n"
+            "io/copy.cpp\n"
+            "  9  copy  return io::open(\"p\");\n"
+            "to net::Session::open  (net/session.h:5):\n"
+            "io/copy.cpp\n"
+            "  7  copy  to->open(\"x\");\n"
             "matched by name only:\n"
             "io/copy.cpp\n"
             "  8  copy  other.open();\n");
@@ -500,7 +658,7 @@ TEST(Refs, LeavesOutALibraryType) {
   const auto out = w.run({.target = "Tally::count", .kind = RefsKind::callers});
   ASSERT_TRUE(out.ok) << out.error;
   EXPECT_EQ(out.text,
-            "1 call to Tally::count  (tally.cpp:3); 1 call to another `count` left out\n"
+            "1 call to Tally::count  (tally.cpp:3); 1 call to something else named `count` left out\n"
             "tally.cpp\n"
             "  7  total  return n + tally.count();\n");
 }
@@ -636,7 +794,7 @@ TEST(Refs, AGlobalNameIsNoMember) {
   auto out = w.run({.target = "Session::open", .kind = RefsKind::callers, .paths = {"net/session.cpp"}});
   ASSERT_TRUE(out.ok) << out.error;
   EXPECT_EQ(out.text,
-            "1 call to net::Session::open  (net/session.cpp:3, net/session.h:5); 1 call to another `open` left out\n"
+            "1 call to net::Session::open  (net/session.cpp:3, net/session.h:5); 1 call to something else named `open` left out\n"
             "net/session.cpp\n"
             "  5  Session::open  return fd > 0 && open(peer);\n");
   out = w.run({.target = "Session::open", .kind = RefsKind::callees, .paths = {"net/session.cpp"}});

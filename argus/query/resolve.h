@@ -103,7 +103,7 @@ class Resolver {
   const std::vector<std::string>& ancestors(std::string_view type);
   Place place(const Use& use);
   const std::vector<std::size_t>& ending(Candidates& set, std::string_view tail);
-  std::string receiver_type(std::string_view receiver, bool arrow, const Place& at);
+  std::string receiver_type(std::string_view receiver, bool arrow, const Place& at, core::Language language);
 
   Sure through(std::string_view type, const Use& use, Candidates& set, std::size_t which, bool followed);
   Sure scoped(std::string_view qualifier, const Use& use, Candidates& set, std::size_t which);
@@ -131,12 +131,24 @@ class Resolver {
 struct JudgedFile {
   const store::Snapshot::Located* file = nullptr;
   std::vector<std::uint32_t> lines[3];
+  std::vector<std::size_t> owners;  // beside lines[0]: the target each resolved use resolves to
 };
 
 struct Judged {
   std::map<std::string_view, JudgedFile> files;  // by path
   std::size_t left_out = 0;                      // uses of other definitions of the name
 };
+
+// The answer to a scoped name (`Session::close`) whose scope the index defines as a type without
+// that member: `no definition named Session::close; net::Session  (net/session.h:2) has 2
+// members: Session, open`. Empty when the scope is no type the index holds, so that the name's
+// uses are matched by name.
+std::string scoped_miss(const store::Snapshot& snapshot, Resolver& resolver, std::string_view target, std::string_view name);
+
+// How a count of uses left out reads: `2 calls to other `open`s left out` when the name has other
+// definitions, `1 call to something else named `open` left out` when it has none, since then
+// what the rules ruled out lies outside the index or is a local.
+std::string left_out_text(std::size_t n, bool calls, std::string_view name, bool others);
 
 // Every live use of `name`, or only its calls, in the files passing `paths` (as GrepRequest's),
 // judged against `set.all[t]` for each t of `targets`. With no target every use is by name; with
