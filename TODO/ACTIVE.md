@@ -35,11 +35,10 @@ indexed" when an earlier query has already rebuilt the store, and should
 say so (Dannan). A callee whose own type is unindexed reads "through a
 base:" although the definition listed is an override; it should read
 "overrides in the index; the callee's type is outside it" (Dagda).
-61 (Ilmarinen): `grep "each failure\|doubl"` answers "No matches" with no
-word that `\|` is a literal bar here (GNU grep's habit, typed by every
-session). An empty answer to a pattern holding `\|` says so: "No matches;
-`\|` is a literal | here, alternation is |". Reading `\|` as alternation
-would change the pattern language, so it is Tom's call; the note is not.
+61 (Ilmarinen): `grep "each failure\|doubl"` answers "No matches", silently
+(GNU grep's `\|`, typed by every session). Tom's ruling (Decisions): the
+pattern is tried as written; if nothing matches and it holds `\|`, it is
+tried again with `\|` as alternation, and the answer says so.
 
 Next, in order:
 1. The root argument on every tool and verb (Tom: "Both"; then a
@@ -311,6 +310,14 @@ Questions for Tom, each with a recommendation:
   benchmark, call-log and process figures once they exist), and straight on
   to the next group. A minor version (new features such as the root
   argument) goes to Tom first. Regressions in an installed tag go first.
+
+- **grep's `\|` falls back on an empty answer (2026-12-30, Tom, "Fallback
+  on empty"):** a pattern is matched as written, `\|` a literal bar; when
+  it matches nothing and holds `\|`, it is matched again with `\|` as
+  alternation and the answer is marked ("no matches for a literal |; read
+  \| as alternation: N matches"). Reason: one call answers GNU-style
+  patterns, never silently empty, and literal-bar searches (`\|\|`, shell
+  pipes, tables) keep their meaning.
 
 - **A call on a type outside the index (2026-12-30, the LDC's ruling, for
   (c)):** such a call is reported as "outside the index: <type>", never as
