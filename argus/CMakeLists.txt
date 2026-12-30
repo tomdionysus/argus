@@ -42,6 +42,7 @@ add_library(argus_lib STATIC
   query/grep.cpp
   query/map.cpp
   query/status.cpp
+  setup/claude.cpp
   store/gc.cpp
   store/probe.cpp
   store/segment.cpp

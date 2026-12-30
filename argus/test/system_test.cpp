@@ -96,6 +96,19 @@ TEST(SystemProcess, RunsAndCollectsOutput) {
   EXPECT_TRUE(slow.timed_out);
 }
 
+// stderr is kept apart, so what git prints there never reaches what is parsed, and bounded.
+TEST(SystemProcess, KeepsTheErrorOutputApart) {
+  SystemProcess process;
+  const auto both = process.run({"sh", "-c", "printf out; printf err >&2; exit 3"}, "/", std::chrono::seconds(5), 1000);
+  EXPECT_EQ(both.status, 3);
+  EXPECT_EQ(both.out, "out");
+  EXPECT_EQ(both.err, "err");
+  const auto loud = process.run({"sh", "-c", "head -c 100000 /dev/zero >&2; printf done"}, "/", std::chrono::seconds(5), 1000);
+  EXPECT_EQ(loud.status, 0) << "a child that writes much to stderr is drained, not blocked";
+  EXPECT_EQ(loud.out, "done");
+  EXPECT_EQ(loud.err.size(), port::kMaxErrorOutput);
+}
+
 TEST(ThreadPool, RunsEveryTaskAndStops) {
   std::atomic<int> done{0};
   {
@@ -134,6 +147,17 @@ TEST(ThreadPool, RunsEachWorkerAtOnceAndWaits) {
   EXPECT_TRUE(together);
   pool.run_each([&](std::size_t) { finished.fetch_add(1); });  // and again
   EXPECT_EQ(finished.load(), 6);
+}
+
+// The setup verb registers this path, so it must be the binary itself, absolute and resolved.
+TEST(SystemRuntime, KnowsItsOwnBinary) {
+  SystemEnvironment environment;
+  const auto path = environment.executable();
+  ASSERT_TRUE(path);
+  EXPECT_EQ(path->front(), '/');
+  EXPECT_NE(path->find("argus_tests"), std::string::npos) << *path;
+  EXPECT_TRUE(std::filesystem::is_regular_file(*path));
+  EXPECT_EQ(std::filesystem::canonical(*path).string(), *path);
 }
 
 TEST(SystemRuntime, ClockAndEnvironment) {

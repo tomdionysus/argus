@@ -9,12 +9,14 @@
 
 #include <unistd.h>
 
+#include <climits>
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
 #include <sstream>
 
 #if defined(__APPLE__)
+#include <mach-o/dyld.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
 #endif
@@ -84,6 +86,21 @@ std::vector<std::int64_t> SystemEnvironment::ancestors(std::size_t depth) const 
     pid = parent_of(pid);
   }
   return out;
+}
+
+std::optional<std::string> SystemEnvironment::executable() const {
+#if defined(__APPLE__)
+  std::uint32_t size = 0;
+  _NSGetExecutablePath(nullptr, &size);
+  std::string path(size, '\0');
+  if (_NSGetExecutablePath(path.data(), &size) != 0) return std::nullopt;
+  path.resize(path.find('\0') == std::string::npos ? path.size() : path.find('\0'));
+#else
+  const std::string path = "/proc/self/exe";
+#endif
+  char resolved[PATH_MAX];
+  if (::realpath(path.c_str(), resolved) == nullptr) return std::nullopt;
+  return std::string(resolved);
 }
 
 void StderrLog::write(port::Level level, std::string_view scope, std::string_view message) {

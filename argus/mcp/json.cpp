@@ -231,6 +231,41 @@ void write_value(std::string& out, const Json& value) {
   }
 }
 
+// As JSON.stringify(value, null, 2) writes it: an empty list or object on one line.
+void write_indented(std::string& out, const Json& value, std::size_t depth) {
+  const auto newline = [&](std::size_t level) {
+    out += '\n';
+    out.append(level * 2, ' ');
+  };
+  if (value.is_array() && !value.items().empty()) {
+    out += '[';
+    bool first = true;
+    for (const Json& item : value.items()) {
+      if (!first) out += ',';
+      first = false;
+      newline(depth + 1);
+      write_indented(out, item, depth + 1);
+    }
+    newline(depth);
+    out += ']';
+  } else if (value.is_object() && !value.members().empty()) {
+    out += '{';
+    bool first = true;
+    for (const auto& [name, member] : value.members()) {
+      if (!first) out += ',';
+      first = false;
+      newline(depth + 1);
+      write_string(out, name);
+      out += ": ";
+      write_indented(out, member, depth + 1);
+    }
+    newline(depth);
+    out += '}';
+  } else {
+    write_value(out, value);
+  }
+}
+
 }  // namespace
 
 // Recursive descent, its depth bounded by max_json_depth.
@@ -474,6 +509,12 @@ std::optional<Json> parse_json(std::string_view text, std::string& error) { retu
 std::string write_json(const Json& value) {
   std::string out;
   write_value(out, value);
+  return out;
+}
+
+std::string write_json_indented(const Json& value) {
+  std::string out;
+  write_indented(out, value, 0);
   return out;
 }
 

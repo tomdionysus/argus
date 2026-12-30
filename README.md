@@ -10,7 +10,7 @@ date before the answer is given.
 It serves its tools over MCP on stdio, which any agent host can register, and
 the same verbs on the command line, which any agent with a shell can run.
 
-Status: 0.1.0, the first release, for macOS and Linux. It serves `map`,
+Status: 0.1.1, for macOS and Linux. It serves `map`,
 `find`, `show`, `brief`, `refs` and `grep`; `history` is not built yet.
 
 ## Install it and use it with Claude Code
@@ -39,21 +39,29 @@ Status: 0.1.0, the first release, for macOS and Linux. It serves `map`,
    With MacPorts add `-DCMAKE_PREFIX_PATH=/opt/local` to the first
    `cmake`.
 
-3. Register it with Claude Code once, for every project. `alwaysLoad`
-   keeps its tools loaded at the start of every session, rather than
-   behind tool search, where Claude has to look for them first:
+3. Set it up with Claude Code once, for every project:
 
    ```
-   claude mcp add-json --scope user argus '{"type":"stdio","command":"argus","args":["mcp"],"alwaysLoad":true}'
+   argus setup claude
    ```
 
-   If `argus` is not on the `PATH` Claude Code starts servers with, give
-   its full path as `command` (`/Users/you/.local/bin/argus`). The plain
-   `claude mcp add --scope user argus -- argus mcp` works too, without
-   `alwaysLoad`.
+   This registers the binary just installed as the `argus` MCP server at
+   user scope (through `claude mcp add-json`) with `alwaysLoad`, which keeps
+   its tools loaded at the start of every session rather than behind tool
+   search, and adds the rule `mcp__argus__*` to `permissions.allow` in
+   `~/.claude/settings.json` (or under `$CLAUDE_CONFIG_DIR`), so its tools,
+   which only read, run without a prompt. The settings keep every other
+   entry in its order; the file as it was is left beside it as
+   `settings.json.argus.bak`. Running it again changes nothing that is
+   already right.
 
-4. Let its tools run without a permission prompt each time. They only read.
-   In `~/.claude/settings.json`:
+4. Or by hand, the same two steps:
+
+   ```
+   claude mcp add-json --scope user argus '{"type":"stdio","command":"/Users/you/.local/bin/argus","args":["mcp"],"alwaysLoad":true}'
+   ```
+
+   and in `~/.claude/settings.json`:
 
    ```
    { "permissions": { "allow": ["mcp__argus__*"] } }
@@ -85,8 +93,9 @@ Code lookups go through the argus MCP tools (map, find, show, brief, refs, grep)
 ```
 
 To run a verb yourself, start a line with `!` at Claude Code's prompt (see
-"By hand, in Claude Code" below). To remove Argus: `claude mcp remove argus
---scope user`, delete the binary, and delete `~/.cache/argus/`.
+"By hand, in Claude Code" below). To remove Argus: `argus setup claude --remove`
+(or `claude mcp remove argus --scope user` and the allow rule by hand),
+delete the binary, and delete `~/.cache/argus/`.
 
 ## Upgrading
 
@@ -101,7 +110,7 @@ cmake --install build/release --prefix ~/.local
 The install writes a new file, so sessions already running keep the
 version they started with, and each new session starts the new one; restart
 the others when convenient. The registration and the permission rule name
-the server, not a version, and stay as they are. A new index format is built
+the server and the installed path, not a version, and stay as they are. A new index format is built
 on first use beside the old one, which `argus gc` later removes.
 
 ## What it answers

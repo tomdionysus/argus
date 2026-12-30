@@ -32,6 +32,7 @@
 #include "argus/query/refs.h"
 #include "argus/query/show.h"
 #include "argus/query/status.h"
+#include "argus/setup/claude.h"
 #include "argus/store/gc.h"
 #include "argus/store/store.h"
 #include "argus/system/system_files.h"
@@ -706,6 +707,26 @@ int brief_command(World& world, const std::vector<std::string_view>& args) {
   return 0;
 }
 
+int setup_command(World& world, const std::vector<std::string_view>& args) {
+  const bool remove = args.size() == 2 && args[1] == "--remove";
+  if (args.empty() || args[0] != "claude" || (args.size() == 2 && !remove) || args.size() > 2) {
+    std::fputs(
+        "usage: argus setup claude [--remove]\n\nRegisters this binary with Claude Code as the argus MCP server, at user scope with alwaysLoad,\n"
+        "and allows its tools in Claude Code's user settings without a prompt. --remove undoes both.\n",
+        stderr);
+    return 2;
+  }
+  const auto executable = world.environment.executable();
+  const auto settings = setup::claude_settings_path(world.environment);
+  if (!executable || !settings) {
+    std::fputs(!executable ? "argus: cannot tell where this binary is\n" : "argus: HOME is not set, so there are no Claude Code settings\n", stderr);
+    return 1;
+  }
+  const auto report = setup::setup_claude(world.process, world.files, {*executable, *settings, world.environment.current_directory(), remove});
+  for (const auto& line : report.lines) std::fprintf(report.ok ? stdout : stderr, "%s\n", line.c_str());
+  return report.ok ? 0 : 1;
+}
+
 constexpr const char* kUsage =
     "Argus - The Code Map\n"
     "\n"
@@ -718,11 +739,12 @@ constexpr const char* kUsage =
     "  brief <name>   a definition's signature, callers, callees, overrides and tests, in one answer\n"
     "  refs <name>    where a name is used, or only called\n"
     "  grep <regex>   full-text search over every text file\n"
-    "  history <x>    commits and blame for a path or symbol\n"
+    "  history <x>    commits and blame for a path or symbol (planned, not yet built)\n"
     "  index          build the index of this project, or bring it up to date, and say what it holds\n"
     "  status         the same, by its older name\n"
     "  gc [root...]   remove indexes of roots gone or unused, or of the roots named\n"
     "  statusline     a status line for Claude Code: the index and the session's calls\n"
+    "  setup claude   register with Claude Code and allow the tools; --remove undoes it\n"
     "\n"
     "  --version      print the version\n";
 
@@ -749,6 +771,7 @@ int main(int argc, char** argv) {
   if (args[0] == "brief") return brief_command(world, {args.begin() + 1, args.end()});
   if (args[0] == "refs") return refs_command(world, {args.begin() + 1, args.end()});
   if (args[0] == "gc") return gc_command(world, {args.begin() + 1, args.end()});
+  if (args[0] == "setup") return setup_command(world, {args.begin() + 1, args.end()});
   std::fprintf(stderr, "argus: %.*s is not available yet\n", static_cast<int>(args[0].size()), args[0].data());
   return 2;
 }

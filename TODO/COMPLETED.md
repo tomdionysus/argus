@@ -3,6 +3,32 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.1.1: upgrades while sessions run, and `argus setup claude` (2026-12-30)
+
+- U1: stores live at `~/.cache/argus/f<manifest>.<segment>.<structure>/
+  <16-hex root hash>` (today `f1.1.1`), so an old and a new server on one
+  project each keep their own index instead of rebuilding each other's.
+  `gc` sweeps every format directory and the flat 0.1.0 layout by the same
+  rules, and forgets a named root in all of them; it never removes the
+  format directories themselves. README "Upgrading". 309 of 309.
+- `argus setup claude [--remove]`: `claude mcp remove`, then `claude mcp
+  add-json --scope user` with this binary's resolved path and
+  `alwaysLoad`; then `mcp__argus__*` into `permissions.allow` of
+  `$CLAUDE_CONFIG_DIR/settings.json` or `~/.claude/settings.json`, member
+  order kept, written as Claude Code writes it (`write_json_indented`),
+  the old file kept as `settings.json.argus.bak`; settings it cannot
+  parse are left alone. `Environment::executable()` on the port (macOS
+  `_NSGetExecutablePath`, Linux `/proc/self/exe`, both resolved). README
+  steps 3 and 4.
+- A smoke run against a scratch `CLAUDE_CONFIG_DIR` found that a second
+  `--remove` failed: the process port sent a child's stderr to /dev/null,
+  and claude says 'No MCP server named "argus" in user scope' there. The
+  port now keeps the first 4 KiB of stderr apart in `ProcessResult::err`
+  (both pipes drained together); setup matches that message and quotes
+  stderr when claude fails. Rerun: add, add again, remove, remove again
+  all right, the real `~/.claude.json` untouched. 326 of 326 on macOS, IoC
+  check green.
+
 ## `brief`, the seventh tool (2026-12-30)
 
 269 tests on macOS (AppleClang 17, Release, warnings as errors) and 269 of

@@ -7,16 +7,20 @@
 
 #pragma once
 
-// The process port: runs another program (git) and collects its output. The program is found
-// on PATH; nothing goes through a shell.
+// The process port: runs another program (git, claude) and collects its output and, apart, the
+// start of its error output. The program is found on PATH; nothing goes through a shell.
 //
 // Waits: run() waits for at most its deadline, then kills the child and reports timed_out.
 
 #include <chrono>
+#include <cstddef>
 #include <string>
 #include <vector>
 
 namespace argus::port {
+
+// The most of a child's stderr kept; the rest is read and dropped, so the child never blocks.
+inline constexpr std::size_t kMaxErrorOutput = 4096;
 
 struct ProcessResult {
   bool started = false;
@@ -24,6 +28,7 @@ struct ProcessResult {
   bool timed_out = false;
   bool truncated = false;  // output passed max_output and the rest was discarded
   std::string out;
+  std::string err;  // the first kMaxErrorOutput bytes of stderr
 };
 
 class Process {

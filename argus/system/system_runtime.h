@@ -38,6 +38,7 @@ class SystemEnvironment final : public port::Environment {
   std::string current_directory() const override;
   std::int64_t process_id() const override;
   std::vector<std::int64_t> ancestors(std::size_t depth) const override;
+  std::optional<std::string> executable() const override;
 };
 
 class StderrLog final : public port::LogSink {

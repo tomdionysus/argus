@@ -6,7 +6,7 @@ The design is in `TODO/2026-12-29-design.md`. Tom asked for autonomous
 development towards an installable release (2026-12-29); questions go to him
 interactively.
 
-The state (2026-12-30, 16:40Z):
+The state (2026-12-30, 17:10Z):
 - Renamed from CodeScan to Argus (Tom, 2026-12-30); the index format is
   flat, every version 1 (Tom: "we only need the current version"). Backup
   of the tree before the rename:
@@ -18,8 +18,7 @@ The state (2026-12-30, 16:40Z):
   `cmake --install`, `claude mcp add-json --scope user` with `alwaysLoad`,
   the allow rule `mcp__argus__*`. `CLAUDE.md` is not in the repository
   (Tom's global gitignore).
-- Argus is not installed anywhere yet; installing it for Tom's sessions
-  waits on his answer to the upgrade question (U1 below).
+- Argus is not installed anywhere yet; installing waits on 0.1.1.
 - basemind is gone from the Mac (Tom; with the LDC): plugin and
   marketplace, wrapper, plugin folders; 12 processes stopped on TERM; the
   managed block out of 35 untracked `CLAUDE.local.md` (22 deleted, held
@@ -33,46 +32,21 @@ The state (2026-12-30, 16:40Z):
   basemind" commit (Tom, through the LDC). `~/.cache/basemind` is deleted
   (the LDC, at Tom's allowance). `~/.cache/codescan` is still Tom's.
 
-In progress (16:40Z): 0.1.1.
-- U1 is done on `develop` (c4883f8, 309 of 309): stores under
-  `~/.cache/argus/f<manifest>.<segment>.<structure>/`, gc sweeps every
-  format and the flat 0.1.0 layout, README "Upgrading". Commit 994cec0
-  ("Drop basemind") took the `.basemind/` gitignore line out.
-- The `argus setup claude [--remove]` verb (Q4), written but not yet
-  built: `argus/setup/claude.{h,cpp}`, tests in `argus/test/setup_test.cpp`.
-  Still to do: `mcp::write_json_indented` (two-space, as Claude Code
-  writes), `Environment::executable()` (port, system adapter by
-  `_NSGetExecutablePath` or `/proc/self/exe`, fake), both CMake lists, the
-  verb in `tools/argus.cpp` and its usage text, README step 3 and 4 to
-  "run `argus setup claude`", the version to 0.1.1.
-- Then: tests, commit, merge to `main`, tag `0.1.1`, push; tell the LDC
-  before installing anywhere (it tells the sessions); install with
-  `cmake --install` to `~/.local` and `argus setup claude`.
+In progress (17:25Z): 0.1.1, built and green, 326 of 326 on macOS
+(U1, the setup verb, stderr in the process port, the version), smoke-run
+against a scratch Claude config. Then: commit on `develop`, merge `--ff-only` to `main`, tag
+`0.1.1`, push `main`, `develop` and the tag; tell the LDC before
+installing anywhere (it tells the sessions); `cmake --install
+build/release --prefix ~/.local`, then `argus setup claude`; report to Tom.
 
 Next, in order (Tom's answers, 2026-12-30):
 1. 0.1.1 as above, then install it for every session here.
 2. The improvement plan below: I1 with the adoption gauge, I8, I2 to I6,
    then I7. Q1 and Q5 are still Tom's.
-3. Item 5's Linux run with `fuzz_project`; links between projects need
-   design text first.
+3. Item 5's Linux run with `fuzz_project` (none since the rename); links
+   between projects need design text first.
 
-**U1. Upgrades while sessions run (2026-12-30).** What 0.1.0 already does:
-`cmake --install` writes a new file (a new inode, checked), so a running
-server keeps its binary and a session picks up the new one when it next
-starts; the registration and the allow rule name the server, not a
-version, so neither changes; an index in another format is discarded and
-rebuilt (`Store::read_once`, "reindexing ... : format n, not m"). What
-goes wrong: one project's index is shared by every session on it, so an
-old and a new server on the same project each find the other's format
-foreign and rebuild in turn until the old sessions restart. Fix: the
-index directory carries its format (`~/.cache/argus/v<manifest>.<structure>/
-<root key>`), so the two live side by side, and `gc` ages out the old one
-(it already removes what is unused). Small: `index/locations.cpp` and
-`gc`, with tests first (two formats side by side; gc removes the old
-when unused). Also an `## Upgrade` section in the README: pull, build,
-install, restart sessions when convenient.
-
-## Improvement plan after 0.1.0 (2026-12-30; a plan only, nothing started, the order is Tom's to confirm)
+## Improvement plan after 0.1.0 (2026-12-30; nothing started; the order is Tom's, given 2026-12-30)
 
 The second trial ran the first trial's 25 queries on the build with
 concept search and the project tier (306 tests), each beside the `rg`,

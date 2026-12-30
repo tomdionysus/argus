@@ -26,6 +26,8 @@ class Environment {
   virtual std::int64_t process_id() const = 0;
   // This process's ancestors, its parent first, as far as they can be read and at most depth.
   virtual std::vector<std::int64_t> ancestors(std::size_t depth) const = 0;
+  // The absolute path of this program's binary, links resolved; nothing if it cannot be read.
+  virtual std::optional<std::string> executable() const = 0;
 };
 
 }  // namespace argus::port

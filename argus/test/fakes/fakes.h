@@ -57,9 +57,11 @@ class FakeEnvironment final : public port::Environment {
   std::vector<std::int64_t> ancestors(std::size_t depth) const override {
     return {parents.begin(), parents.begin() + static_cast<std::ptrdiff_t>(std::min(depth, parents.size()))};
   }
+  std::optional<std::string> executable() const override { return program; }
 
   std::map<std::string, std::string> values;
   std::string directory = "/work";
+  std::optional<std::string> program = "/opt/argus/bin/argus";
   std::int64_t self = 200;
   std::vector<std::int64_t> parents{100, 1};
 };
@@ -76,9 +78,9 @@ class FakeProcess final : public port::Process {
     if (it == answers.end()) return {};
     return it->second;
   }
-  void answer(const std::string& command, std::string out, int status = 0) {
+  void answer(const std::string& command, std::string out, int status = 0, std::string err = {}) {
     core::Lock lock(_mutex);
-    answers[command] = port::ProcessResult{true, status, false, false, std::move(out)};
+    answers[command] = port::ProcessResult{true, status, false, false, std::move(out), std::move(err)};
   }
 
   std::map<std::string, port::ProcessResult> answers;

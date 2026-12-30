@@ -72,4 +72,7 @@ std::optional<Json> parse_json(std::string_view text, std::string& error);
 // Compact, on one line: no raw newline survives, as MCP's stdio framing needs.
 std::string write_json(const Json& value);
 
+// Two spaces a level, as Claude Code writes its settings; no newline after the last line.
+std::string write_json_indented(const Json& value);
+
 }  // namespace argus::mcp
