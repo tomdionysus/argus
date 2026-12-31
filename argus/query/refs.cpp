@@ -611,7 +611,7 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
   const auto counted = [&](std::size_t n) { return plural(n, calls ? "call" : "reference", calls ? "calls" : "references"); };
   const std::string none = "no " + std::string(calls ? "calls to " : "references to ");
   if (out.hits == 0 && left_out == 0) {
-    out.text = none + request.target + "\n";
+    out.text = none + request.target + unmatched_paths(snapshot, request.paths) + "\n";
     return out;
   }
   if (targets.empty()) {

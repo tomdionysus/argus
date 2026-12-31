@@ -68,6 +68,10 @@ std::string enclosing_label(const std::vector<core::Symbol>& symbols, std::uint3
 // Whether a path relative to the root passes one path filter of GrepRequest.
 bool path_matches(std::string_view filter, std::string_view path);
 
+// For an answer that found nothing: `; no file matches a, b` for the filters no live file passes,
+// so that a wrong path is not taken for an absent name; empty when every filter matches a file.
+std::string unmatched_paths(const store::Snapshot& snapshot, const std::vector<std::string>& paths);
+
 // A path or glob as given on the command line in `cwd`, as a filter relative to `root` ("" for the
 // whole root), or nothing if it lies outside the root. `.` and `..` are resolved; a glob's
 // directories are taken from where it was given.

@@ -150,6 +150,8 @@ TEST(Refs, SaysWhatItCouldNotMatch) {
   ASSERT_TRUE(out.ok) << out.error;
   EXPECT_EQ(out.hits, 0u);
   EXPECT_EQ(out.text, "no references to nothing\n");
+  out = w.run({.target = "nothing", .paths = {"nowhere"}});
+  EXPECT_EQ(out.text, "no references to nothing; no file matches nowhere\n");
   out = w.run({.target = "Other::open", .kind = RefsKind::callers, .paths = {"test"}});
   ASSERT_TRUE(out.ok) << out.error;
   EXPECT_EQ(out.text,

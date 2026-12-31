@@ -48,7 +48,7 @@ Next, in order:
    api.cpp:92 and test_recordings_api.cpp:134 resolved to LiveApi::handle).
    The use's own file's type is meant; failing that, all must agree.
    `Refs.AFieldIsReadFromItsOwnFilesType`. Benchmark unchanged, 0 wrong.
-   The (b) items, all built on develop (452 tests), each checked on the
+   The (b) items, all built on develop (451 tests), each checked on the
    reporter's tree with the built binary:
    - `auto x = std::make_unique<T>(...)`, `make_shared<T>` and kin type x
      as the smart pointer (tomcully.com redis_store_test.cpp:115 resolves).
@@ -68,8 +68,9 @@ Next, in order:
      field held by value has its initialisers counted. Both found,
      nothing else. Not done: `T t(x);` declarations as constructor calls.
    Open, small:
-   - grep or refs with a `path` that matches no file at all: say "no file
-     matches <path>" rather than "no matches" (Ilmarinen, 2026-12-31).
+   - Built (452 tests): grep and refs that find nothing name the `path`
+     filters no file matches, `no matches; no file matches src/router*`
+     (Ilmarinen, 2026-12-31).
    - refs' "3 more matched by name only" over 2 entries listed, one prism
      line holding two (tomcully.com; prism is 34).
    - brief's "one of 3 overloads: ..., and 4 more" counts declarations

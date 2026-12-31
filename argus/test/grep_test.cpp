@@ -88,6 +88,17 @@ TEST(Grep, FindingNothingSucceedsWithAnEmptyAnswer) {
   EXPECT_EQ(out.matches, 0u);
 }
 
+// A path that matches no file is said, so that a wrong path is not read as an absent pattern
+// (Ilmarinen: a glob that missed the file the type was in).
+TEST(Grep, SaysWhichPathsMatchNoFile) {
+  World w;
+  auto out = w.run({.pattern = "zzz", .paths = {"src/router*", "a.cpp", "nowhere/**"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text, "no matches; no file matches src/router*, nowhere/**\n");
+  out = w.run({.pattern = "zzz", .paths = {"a.cpp", "sub"}});
+  EXPECT_EQ(out.text, "no matches\n");
+}
+
 // The design: `\|` is a literal bar, as in ERE; when that finds nothing, the pattern is read again
 // with `\|` as alternation, as GNU grep's basic syntax reads it, and the answer says so.
 TEST(Grep, ReadsABasicAlternationWhenTheLiteralFindsNothing) {

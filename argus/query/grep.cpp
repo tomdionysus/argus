@@ -233,6 +233,17 @@ GrepOutcome grep_as_written(port::Files& files, const std::string& root, const s
 
 }  // namespace
 
+std::string unmatched_paths(const store::Snapshot& snapshot, const std::vector<std::string>& paths) {
+  std::string out;
+  if (paths.empty()) return out;
+  const std::vector<const Located*> live = snapshot.files();
+  for (const std::string& filter : paths) {
+    if (std::any_of(live.begin(), live.end(), [&](const Located* f) { return path_matches(filter, f->record.path); })) continue;
+    out += (out.empty() ? "; no file matches " : ", ") + filter;
+  }
+  return out;
+}
+
 GrepOutcome grep(port::Files& files, const std::string& root, const store::Snapshot& snapshot, const GrepRequest& request) {
   GrepOutcome out = grep_as_written(files, root, snapshot, request);
   if (!out.ok || out.matches > 0 || request.literal) return out;
@@ -335,7 +346,7 @@ GrepOutcome grep_as_written(port::Files& files, const std::string& root, const s
 
   out.ok = true;
   if (out.matches == 0) {
-    out.text = "no matches\n";
+    out.text = "no matches" + unmatched_paths(snapshot, request.paths) + "\n";
     return out;
   }
   out.text =
