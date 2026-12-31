@@ -24,8 +24,13 @@ Next, in order, all on develop until the release:
 1. Done on develop (412 tests): brief gives merged overloads' calls each
    their own section, and a call of the merged name says "one of N
    overloads", the use's file first (Tir ML (a), split_words).
-2. Answers name their version (Dannan), and an answer given while a newer
-   binary is installed and not yet taken over is marked (Nightcap).
+2. Done on develop (417 tests): an answer from a binary about to be
+   replaced starts "argus X answered; argus Y is installed and takes over
+   shortly"; no other answer carries a version (Tom's "Only when it
+   differs", applied to Dannan's ask). Also done: grep `--literal`,
+   `--context`, `-A`/`-B` (Ilmarinen, Dagda, Forest Quest); the C++ casts
+   and typeid are no longer calls (Nightcap 66), which changes stored
+   parses without a structure raise: item 3 must land before the release.
 3. Key the store by the release as well as the structure version (Tom,
    Decisions): one background rebuild per tree per release, by the
    upgrade's warm-up; per-version directories; `gc` removes old ones.
