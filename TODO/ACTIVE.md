@@ -44,15 +44,21 @@ Next, in order, all on develop until the release:
    dagda-c067b315, dannan-d42b7590 (Dannan and Ilmarinen 1),
    tenkai-dd1c64f, macha-156bbe89, ilmarinen-7cfb6c7 (wt-plugin),
    forestquest-1acaea3, tomcully.com-48eb43a, nightcap_example-b5f2fe3,
-   athenasip-b69700d, tir-ml-6169806. True answers checked by grep (never
-   by Argus) so far: Dagda 1, Dannan 1 and 2, Tenkai 1, 2 and spare (as
-   recorded); Macha 1 moved: service.cpp:264, live_api() at
-   node_services.hpp:174, tests 75, 203, 208. Still to check: Macha 2 on,
-   then write bench/cases.json (tree, cwd, argus args, expected and
-   rejected lines, the grep-and-Read route) and bench/run.py (isolated
-   XDG_CACHE_HOME, cold index then warm lookups, time, bytes, right or
-   wrong, argus processes before, peak and after), results to
-   bench/results/<version>.md. Then the 0.2.0 root-argument design to the
+   athenasip-b69700d, tir-ml-6169806. All 22 true answers are checked by
+   grep (never by Argus) and written into bench/cases.json (Macha 1 moved
+   to service.cpp:264; Forest Quest 2's test hits are :66 and :146, the
+   fixture's own `k.tend` calls are not Groundkeeper's). bench/run.py is
+   written (isolated XDG_CACHE_HOME under build/bench, cold index per
+   tree, then each lookup and its grep-and-Read route: time, bytes,
+   verdict right/partial/miss/wrong, argus processes before, peak and
+   after). Baseline on develop, bench/results/0.1.8-develop.md: 22
+   lookups, 8 right, 8 partial, 6 missed, 0 wrong; 37 KB against 170 KB
+   for grep and Read (about 9.3k and 42.5k tokens); argus processes 11
+   before, 13 at most, 11 after. Every partial and miss is a recorded gap
+   or a cut by the default budget (Forest Quest 1, tomcully.com 1, Macha
+   1, Dannan 2). Forest Quest 1's truth gained restored.cpp:643
+   (`Felled&`). Rerun with every tag: `bench/run.py --out
+   bench/results/<version>.md`. Next: the 0.2.0 root-argument design to the
    LDC for Tom.
 5. (b), receiver types: tomcully.com's shared_from_this calls, Forest
    Quest 5 to 15, Dannan 72, Ilmarinen's generic hook. Then the release.

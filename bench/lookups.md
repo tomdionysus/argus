@@ -74,7 +74,8 @@ project and revision so that its answer stays true.
 - True answer: one, src/service/service.cpp:271 (Service::handle_http,
   `services_->live_api().handle(request)`; `LiveApi&
   NodeServices::live_api()` at src/service/node_services.hpp:175). In
-  tests: tests/test_live_api.cpp:75 (Rig::ask).
+  tests: tests/test_live_api.cpp:75 (Rig::ask). At 156bbe89, the pinned tree:
+  service.cpp:264 and node_services.hpp:174.
 - 0.1.6: name-only (gap, (b)).
 
 ## Macha 2: a test by its macro name
@@ -116,8 +117,10 @@ project and revision so that its answer stays true.
 - Project: /Users/tom/devroot/forestquest.
 - Question: which C++ code calls `forestquest::game::Felled::restore`
   (forestquest/game/felled.cpp:101)?
-- True answer: forestquest/test/game_villagers_stores_test.cpp:1077 and
-  forestquest/test/fixtures/digests.h:1919; nothing outside the tests.
+- True answer: forestquest/test/game_villagers_stores_test.cpp:1077,
+  forestquest/test/fixtures/digests.h:1919 and, at 1acaea3,
+  forestquest/game/restored.cpp:643 (`_p.felled.restore(...)`, `Parts::felled`
+  a `Felled&`, forest.h:154).
 - Note: the test files were uncommitted at the time (N4a).
 
 ## Forest Quest 2: callers through pointers and a base
@@ -130,7 +133,8 @@ project and revision so that its answer stays true.
   range-for over unique_ptr), and through the base `game::Keeper`
   (forest.h:74) at forestquest/game/forest.cpp:228, Forest::rules,
   `_p.keepers[place]->tend(held[place])`, `keepers` a
-  `std::span<Keeper* const>` (forest.h:147).
+  `std::span<Keeper* const>` (forest.h:147). At 1acaea3, the pinned tree:
+  the test's :66 and :146 and digests.h:4566.
 - 0.1.7: 4421 and 228 name-only (gaps, (b)).
 
 ## tomcully.com 1: callers through shared_from_this
