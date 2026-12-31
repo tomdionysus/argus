@@ -12,6 +12,7 @@
 #include "argus/core/model.h"
 #include "argus/store/segment.h"
 #include "argus/test/fakes/fake_files.h"
+#include "argus/version.h"
 
 namespace argus::store {
 namespace {
@@ -87,11 +88,19 @@ TEST(StoreDirectory, OnePerRootUnderItsFormat) {
   EXPECT_EQ(store_name("/w/a").size(), 16u);
 }
 
-// Servers of two versions on one tree keep two stores, not one each rebuilds in turn.
-TEST(StoreDirectory, TheFormatNamesEveryVersionTheReaderChecks) {
-  EXPECT_EQ(format_name(), "f" + std::to_string(manifest_version) + "." + std::to_string(segment_version) + "." + std::to_string(core::structure_version));
+// Servers of two versions on one tree keep two stores, not one each rebuilds in turn. The release
+// is part of the name, so no change to what a parse holds can leave a release reading another's
+// parses (Tom: "Key by release"); the names of the releases before are still format names, for gc.
+TEST(StoreDirectory, TheFormatNamesEveryVersionTheReaderChecksAndTheRelease) {
+  EXPECT_EQ(format_name(), "f" + std::to_string(manifest_version) + "." + std::to_string(segment_version) + "." + std::to_string(core::structure_version) +
+                               "-" + std::string(argus::version));
   EXPECT_TRUE(is_format_name(format_name()));
   EXPECT_TRUE(is_format_name("f12.3.40"));
+  EXPECT_TRUE(is_format_name("f1.1.5-0.1.9"));
+  EXPECT_FALSE(is_format_name("f1.1.5-"));
+  EXPECT_FALSE(is_format_name("f1.1.5-0.1"));
+  EXPECT_FALSE(is_format_name("f1.1.5-0.1.9x"));
+  EXPECT_FALSE(is_format_name("f1.1-0.1.9"));
   EXPECT_FALSE(is_format_name("f1.1"));
   EXPECT_FALSE(is_format_name("f1..1"));
   EXPECT_FALSE(is_format_name("f1.1.1x"));

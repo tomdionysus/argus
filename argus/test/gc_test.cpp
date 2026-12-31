@@ -84,6 +84,27 @@ TEST(Gc, RemovesStoresThatNameNoRootOrTheWrongOne) {
   EXPECT_FALSE(files.has(misnamed + "/root"));
 }
 
+// An older format's directory, once its last store has gone, goes too; the current one stays,
+// empty or not, and so does an older one that still holds a store (the filed f1.1.1 to f1.1.4).
+TEST(Gc, RemovesAnOldFormatsDirectoryOnceItIsEmpty) {
+  test::FakeFiles files;
+  files.make_directories(kCache + "/f1.1.1");
+  files.make_directories(kCache + "/f1.1.4-0.1.8");
+  files.make_directories(kCache + "/" + format_name());
+  files.put("/work/a/x.c", "int x;\n");
+  const std::string held = kCache + "/f1.1.2/" + store_name("/work/a");
+  files.put(held + "/root", "/work/a\n");
+  files.put(held + "/used", std::to_string(sweep().now) + "\n");
+
+  const GcReport report = collect_garbage(files, kCache, sweep(), 100ms);
+
+  EXPECT_TRUE(report.removed.empty()) << "no index went";
+  EXPECT_EQ(report.formats, (std::vector<std::string>{kCache + "/f1.1.1", kCache + "/f1.1.4-0.1.8"}));
+  EXPECT_FALSE(files.stat(kCache + "/f1.1.1").directory);
+  EXPECT_TRUE(files.stat(kCache + "/" + format_name()).directory);
+  EXPECT_TRUE(files.stat(held).directory);
+}
+
 TEST(Gc, LeavesWhatIsBusyOrNotAStore) {
   test::FakeFiles files;
   // A first publish under way: the lock is held and the root not yet written.

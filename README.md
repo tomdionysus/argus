@@ -135,8 +135,9 @@ and does not try that file again. Sessions need no restart. To install by
 hand, copy then rename (`cp argus ~/.local/bin/.argus.new && mv
 ~/.local/bin/.argus.new ~/.local/bin/argus`) rather than copying over the
 binary. The registration and the permission rule name
-the server and the installed path, not a version, and stay as they are. A new index format is built
-on first use beside the old one, which `argus gc` later removes.
+the server and the installed path, not a version, and stay as they are. Each release keeps its
+own index, built by the new binary before it takes over, beside the old one, which `argus gc`
+later removes.
 
 An answer given in between, by the old binary once the new one is
 installed, starts with a line that says so: `argus 0.1.8 answered; argus
@@ -338,7 +339,8 @@ argus gc ~/src/old-project
 
 `gc` removes the indexes of roots that no longer exist, of roots no command
 has used for 30 days, and any a writer left before its first manifest; an
-index another process is writing is left. Given roots, it removes their
+index another process is writing is left, and an older release's
+directory goes once it holds nothing. Given roots, it removes their
 indexes and no others.
 
 ## What the answers mean
@@ -376,11 +378,13 @@ each group, which running servers pick up with no restart.
 
 The index of a root (the nearest git root, or the directory itself) lives in
 `$XDG_CACHE_HOME/argus/` or `~/.cache/argus/`, one directory per root
-under a directory for the index format (`f1.1.1/`); nothing is written into
-the repository. A release that changes the format starts a new one, so
-servers of two versions on one tree each keep their own index rather than
-rebuilding each other's; `argus gc` removes the old format's indexes once
-they have gone unused for 30 days. The configuration, which need not
+under a directory for the index format and the release (`f1.1.5-0.1.9/`);
+nothing is written into the repository. Every release starts a new one,
+so no change in how a release reads the code can leave it answering from
+another's parses, and servers of two versions on one tree each keep their
+own index rather than rebuilding each other's; `argus gc` removes an old
+release's indexes once they have gone unused for 30 days, and its
+directory once it is empty. The configuration, which need not
 exist, is `~/.config/argus/config.yaml`:
 
 ```yaml

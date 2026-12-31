@@ -12,6 +12,7 @@
 #include <set>
 
 #include "argus/core/text.h"
+#include "argus/version.h"
 
 namespace argus::store {
 
@@ -112,25 +113,39 @@ void Store::note_use(std::int64_t now) {
 std::string store_name(const std::string& root) { return hex16(core::content_hash(root)); }
 
 std::string format_name() {
-  return "f" + std::to_string(manifest_version) + "." + std::to_string(segment_version) + "." + std::to_string(core::structure_version);
+  return "f" + std::to_string(manifest_version) + "." + std::to_string(segment_version) + "." + std::to_string(core::structure_version) + "-" +
+         std::string(argus::version);
 }
 
-bool is_format_name(std::string_view name) {
-  if (name.size() < 6 || name.front() != 'f') return false;
+namespace {
+
+// Three numbers joined by dots, nothing else.
+bool three_numbers(std::string_view text) {
   std::size_t parts = 0;
   std::size_t digits = 0;
-  for (std::size_t i = 1; i <= name.size(); ++i) {
-    if (i == name.size() || name[i] == '.') {
+  for (std::size_t i = 0; i <= text.size(); ++i) {
+    if (i == text.size() || text[i] == '.') {
       if (digits == 0) return false;
       ++parts;
       digits = 0;
-    } else if (name[i] >= '0' && name[i] <= '9') {
+    } else if (text[i] >= '0' && text[i] <= '9') {
       ++digits;
     } else {
       return false;
     }
   }
   return parts == 3;
+}
+
+}  // namespace
+
+// `f<manifest>.<segment>.<structure>`, then `-<release>` from 0.1.9 on.
+bool is_format_name(std::string_view name) {
+  if (name.size() < 6 || name.front() != 'f') return false;
+  name.remove_prefix(1);
+  const auto dash = name.find('-');
+  if (dash == std::string_view::npos) return three_numbers(name);
+  return three_numbers(name.substr(0, dash)) && three_numbers(name.substr(dash + 1));
 }
 
 std::string store_directory(const std::string& cache, const std::string& root) { return cache + "/" + format_name() + "/" + store_name(root); }

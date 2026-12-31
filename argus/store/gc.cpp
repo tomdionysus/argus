@@ -112,6 +112,13 @@ GcReport collect_garbage(port::Files& files, const std::string& cache, const GcR
       remove(directory, std::move(root), std::move(reason));
     }
   }
+  // An older format's directory with nothing left in it goes; no server of this release uses it.
+  for (std::size_t p = 1; p < parents.size(); ++p) {
+    const std::string& parent = parents[p];
+    if (parent == cache + "/" + format_name() || !files.list(parent).empty()) continue;
+    files.remove(parent);
+    report.formats.push_back(parent);
+  }
   return report;
 }
 

@@ -632,6 +632,7 @@ int gc_command(World& world, const std::vector<std::string_view>& args) {
   for (const auto& r : report.removed) text += "  " + r.directory + "  " + (r.root.empty() ? std::string("-") : r.root) + ": " + r.reason + "\n";
   for (const auto& b : report.busy) text += "  " + b + ": in use\n";
   for (const auto& u : report.unknown) text += "  " + u + ": no index\n";
+  for (const auto& f : report.formats) text += "  " + f + ": an older format's directory, empty\n";
   print(text);
   return 0;
 }

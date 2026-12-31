@@ -44,6 +44,7 @@ struct GcReport {
   std::size_t kept = 0;
   std::vector<std::string> busy;     // stores whose lock another process held past the deadline
   std::vector<std::string> unknown;  // roots asked for that have no store
+  std::vector<std::string> formats;  // older formats' directories removed once empty
 };
 
 GcReport collect_garbage(port::Files& files, const std::string& cache, const GcRequest& request, std::chrono::milliseconds deadline);
