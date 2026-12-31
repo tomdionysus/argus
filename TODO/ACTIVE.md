@@ -18,6 +18,9 @@ State (2026-12-31):
   argument with `allow:` and `trees:`, the (b) items, the small items and
   the bounded upgrade checks. The record is COMPLETED.md, "0.2.0 (on
   develop, not tagged)".
+- In progress, not committed: (c)'s "never from prod into tests" rule in
+  `Resolver::judge` (`Refs.ProductionCodeNeverReachesIntoTheTests`); it
+  breaks `Refs.ACalleeThroughAnUnindexedBaseIsMarked`, being looked at.
 - Who waits: nobody. Open questions: none.
 
 Next, in order:
