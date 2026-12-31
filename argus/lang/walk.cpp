@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 
 #include "argus/core/text.h"
 #include "argus/lang/parser.h"
@@ -167,6 +168,17 @@ Walk::Written Walk::on_receiver(TSNode holder, TSNode name, std::int32_t enclosi
   const bool arrow = between(ts_node_end_byte(holder), ts_node_start_byte(name)).find("->") != std::string_view::npos;
   const OccurrenceForm form = arrow ? OccurrenceForm::pointed : OccurrenceForm::member;
   const std::string_view kind = type_of(holder);
+  if (_grammar.reach != nullptr) {
+    std::string followed = chain(holder, enclosing, 0);
+    if (!followed.empty()) {
+      const bool root = followed.find('\x1f') == std::string::npos && !followed.ends_with(')') && !followed.ends_with(']');
+      if (!root || !followed.starts_with('@')) return {form, std::move(followed)};
+      // A local of a declared type: the type the access reaches.
+      std::string reached = _grammar.reach(std::string_view(followed).substr(1), arrow);
+      if (reached.empty() || reached.size() > max_via) return {OccurrenceForm::unknown, {}};
+      return {OccurrenceForm::typed, std::move(reached)};
+    }
+  }
   const std::string_view written = text(holder);
   if (written.empty() || written.size() > max_via) return {OccurrenceForm::unknown, {}};
   if (kind == _grammar.variable) {
@@ -189,6 +201,45 @@ Walk::Written Walk::on_receiver(TSNode holder, TSNode name, std::int32_t enclosi
   return {OccurrenceForm::unknown, {}};
 }
 
+std::string Walk::chain(TSNode node, std::int32_t enclosing, std::size_t depth) const {
+  if (ts_node_is_null(node) || depth > max_nesting) return {};
+  const std::string_view kind = type_of(node);
+  std::string out;
+  if (kind == _grammar.variable) {
+    const std::string_view name = text(node);
+    if (const Local* const found = local(name, enclosing); found == nullptr) {
+      out = name;
+    } else if (!ts_node_is_null(found->init)) {
+      out = found->chain;
+    } else if (!found->type.empty()) {
+      out = "@" + found->type;
+    }
+  } else if (!_grammar.self.empty() && kind == _grammar.self) {
+    out = text(node);
+  } else if (!_grammar.call.parent.empty() && kind == _grammar.call.parent) {
+    out = chain(field(node, _grammar.call.field), enclosing, depth + 1);
+    if (!out.empty()) out += "()";
+  } else if (!_grammar.subscript.parent.empty() && kind == _grammar.subscript.parent) {
+    out = chain(field(node, _grammar.subscript.field), enclosing, depth + 1);
+    if (!out.empty()) out += "[]";
+  } else {
+    for (const Access& a : _grammar.accesses) {
+      if (a.kind != AccessKind::member || a.parent != kind || a.name == nullptr) continue;
+      const TSNode holder = field(node, a.holder);
+      const TSNode member = field(node, a.name);
+      if (ts_node_is_null(holder) || ts_node_is_null(member)) break;
+      out = chain(holder, enclosing, depth + 1);
+      if (out.empty()) break;
+      const bool arrow = between(ts_node_end_byte(holder), ts_node_start_byte(member)).find("->") != std::string_view::npos;
+      out += arrow ? "\x1f->" : "\x1f.";
+      out += text(member);
+      break;
+    }
+  }
+  if (out.size() > max_via) return {};
+  return out;
+}
+
 void Walk::declare(TSNode node, std::int32_t enclosing) {
   const core::SymbolKind kind = _out.symbols[enclosing].kind;
   if (kind != core::SymbolKind::function && kind != core::SymbolKind::method) return;
@@ -200,7 +251,20 @@ void Walk::declare(TSNode node, std::int32_t enclosing) {
     _locals.clear();
     _locals_of = enclosing;
   }
+  const std::size_t from = _locals.size();
   _grammar.declared(node, _source, _locals);
+  if (_grammar.reach == nullptr) return;
+  // What each new local is taken from, read before the new locals are seen: `auto self = self->x`
+  // means an outer `self`.
+  std::vector<Local> added(std::make_move_iterator(_locals.begin() + static_cast<std::ptrdiff_t>(from)), std::make_move_iterator(_locals.end()));
+  _locals.resize(from);
+  for (Local& l : added) {
+    if (ts_node_is_null(l.init)) continue;
+    l.chain = chain(l.init, enclosing, 0);
+    if (!l.chain.empty() && l.element) l.chain += "[]";
+    if (l.chain.size() > max_via) l.chain.clear();
+  }
+  for (Local& l : added) _locals.push_back(std::move(l));
 }
 
 const Local* Walk::local(std::string_view name, std::int32_t enclosing) const {

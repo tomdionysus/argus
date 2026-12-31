@@ -17,8 +17,8 @@ State (2026-12-31):
 - The agents' agreement is settled (Decisions; README "What the answers
   mean"). Benchmark lookups are in `bench/lookups.md`; it runs ahead of
   (b) (Decisions).
-- No release for small groups (Tom, Decisions). The next release carries
-  items 1 to 3 below and (b) together; the benchmark gives its baseline.
+- No release for small groups (Tom, Decisions). Items 1 to 3 and (b)
+  are all on develop: the release is next.
 - Who waits: tomcully.com and Tir ML were told their cases land with the
   next tag (tomcully.com's are (b)); Ilmarinen was told --literal is on
   develop. Dannan and Nightcap have not yet been told of the stale mark;
@@ -61,35 +61,36 @@ Next, in order, all on develop until the release:
    bench/results/<version>.md`. The LDC accepted the baseline and checked
    that every budget cut says so. The 0.2.0 design (below) is with the
    LDC for Tom.
-5. In progress: (b), receiver types, the biggest gap (8 of 22 in the
-   benchmark). The LDC accepted the order: (b), then one release. Design
-   (not yet coded; red tests first, in refs_test.cpp):
-   - The walk keeps a receiver chain, not one step: via is segments
-     joined by '\x1f': a root (a name, `this`, `@<declared type>` for a
-     typed local, or a call root such as `shared_from_this()`), then
-     steps `.m`, `->m`, each with `()` when called or `[]` when
-     subscripted. The final access stays the form (member or pointed).
-     One step with a plain root is recorded as today.
-   - Locals declared `auto` (an init-declarator's value), lambda
-     init-captures (`lambda_capture_initializer`) and range-for elements
-     (`for_range_loop`'s right, plus `[]`) take their initialiser's
-     chain; `Local` gains the initialiser node; Walk::declare splices it.
-   - The resolver follows the chain: a root name is a field of the
-     enclosing type or its bases, else a variable; `shared_from_this()`
-     is std::shared_ptr<enclosing>. Each step finds the member in the
-     reached type: a field's declared type, a method's return type from
-     its signature; `[]` takes the first template argument or drops a
-     `*`. When the chain fails, the last step falls back to today's
-     `.m` rule. Raise core::structure_version (5 to 6) and its pin.
-   - Cases: Dagda 1 (`[hold = _health]`, hold->node->), Dannan 2
-     (owner.agreement->), Forest Quest 1 (_p.felled., town.felled.) and 2
-     (range-for over unique_ptr), tomcully.com 1 and 2 (self = 
-     shared_from_this(), self->_store->), Macha 1 (live_api().). Deferred:
-     AthenaSIP 2 (auto from a conditional over Result<T>::value, needs
-     template substitution) and Ilmarinen's generic TS hook.
-   - Tools: build/scratch/dump is an existing tree dumper binary (check
-     its usage) for the node shapes. Then the release.
-6. (c), (d).
+5. Done on develop (421 tests): (b), receiver chains. In C and C++ the
+   walk records a receiver as a chain (core/model.h, OccurrenceForm::member):
+   a root (a name, `this`, `@<declared type>`, a call such as
+   `shared_from_this()`), then `.m` or `->m` steps, each with `()` or `[]`;
+   one plain root is recorded as before. `auto` locals, `[x = e]` captures
+   and range-for elements take their initialiser's chain. The resolver
+   (Resolver::chain_type) follows it through fields' declared types,
+   methods' and free functions' return types, `lang::element_type` (a
+   container's first argument, a pointer's pointee, never a map's) and
+   smart pointers; a chain it cannot follow falls back to its last step's
+   `.m` rule. Also: `T x(a, b);` in a body, with bare names as arguments,
+   is a local (the most vexing parse; Forest Quest's `game::Felled
+   felled(land)`). Structure version 5 to 6, pin re-pinned with a chain
+   in the sample. Tests: Refs.ResolvesThroughAReceiverChain,
+   Lang.TheTypeOfAnElement, Lang.AVariableBuiltFromNamesIsALocal; three
+   AUseSaysHowItWasWritten lines moved to the design (`make()` roots, the
+   `@Session` then `._next` chain). bench/run.py now clears its cache so
+   every run indexes cold (a store of the same structure version from an
+   earlier develop build was reused). Benchmark on develop
+   (build/bench/b-develop.md): 15 right, 3 partial, 4 missed, 0 wrong,
+   from 8, 8, 6, 0; every (b) case is right. Left: Dagda 2 (budget cut),
+   Tenkai 1 and 2, Macha 2, Ilmarinen 2 (TS generic), AthenaSIP 1 (Lua)
+   and 2 (template substitution).
+6. Next: the release (0.1.9, or 0.2.0 if Tom approves the root design
+   first and it is built): whole suite, clean clone, tag, install, rerun
+   `bench/run.py --out bench/results/<version>.md`, the LDC's line, retest
+   notes (Dannan and Nightcap the stale mark, Tir ML its fix, tomcully.com
+   (b), Ilmarinen the grep options, Dagda, Dannan, Forest Quest and Macha
+   their (b) cases).
+7. (c), (d).
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
 (see what gc says of it). From the 0.1.8 usage notes:
@@ -951,6 +952,16 @@ Mine, within the plan (2026-12-29):
   best) are counted and not listed: the answer's size is the product.
   The weights (8, 3, 2, 1) and the floor are first values, to be judged
   on real trees when it runs.
+
+- 2026-12-31, (b): a receiver chain is followed only in C and C++, the
+  languages whose declarations the index types; elsewhere the walk records
+  what it did before. A chain that cannot be followed falls back to its
+  last step's old rule, so no answer gets worse. `[]` on a map is not
+  followed (its element is not its first argument). In a body, `T x(a, b)`
+  with bare names as arguments is read as a variable, not as the function
+  declaration the grammar reads: block-scope function declarations are
+  rare, and Forest Quest's fixture is one of many such variables. Reason:
+  the benchmark's (b) cases, with 0 wrong as the bar.
 
 ## Waiting on Tom
 

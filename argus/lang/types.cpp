@@ -112,6 +112,43 @@ std::string reached_type(core::Language language, std::string_view declared, boo
   return reached(declared, arrow, 0);
 }
 
+std::string element_type(core::Language language, std::string_view declared) {
+  if (!c_family(language) || declared.size() > max_type_text) return {};
+  const std::vector<std::string_view> t = tokens(declared);
+  std::size_t i = 0;
+  while (i < t.size() && is_specifier(t[i])) ++i;
+  std::string_view last;
+  for (; i < t.size() && (is_word(t[i]) || t[i] == "::"); ++i) {
+    if (is_word(t[i])) last = t[i];
+  }
+  if (i < t.size() && t[i] == "<") {
+    if (last.ends_with("map")) return {};
+    const char* const begin = t[i].data() + 1;
+    std::size_t open = 0;
+    for (; i < t.size(); ++i) {
+      if (t[i] == "<" || t[i] == "(" || t[i] == "[") {
+        ++open;
+      } else if (t[i] == ">" || t[i] == ")" || t[i] == "]") {
+        if (--open == 0) break;
+      } else if (t[i] == "," && open == 1) {
+        break;
+      }
+      if (open == 0) return {};
+    }
+    if (i == t.size()) return {};
+    std::string_view argument(begin, static_cast<std::size_t>(t[i].data() - begin));
+    while (!argument.empty() && (argument.front() == ' ' || argument.front() == '\t')) argument.remove_prefix(1);
+    while (!argument.empty() && (argument.back() == ' ' || argument.back() == '\t')) argument.remove_suffix(1);
+    return std::string(argument);
+  }
+  // A pointer: the type before its last `*`.
+  const std::size_t star = declared.rfind('*');
+  if (star == std::string_view::npos) return {};
+  std::string_view pointee = declared.substr(0, star);
+  while (!pointee.empty() && (pointee.back() == ' ' || pointee.back() == '\t')) pointee.remove_suffix(1);
+  return std::string(pointee);
+}
+
 std::string declared_type(core::Language language, std::string_view signature, std::string_view name) {
   if (!c_family(language) || name.empty() || signature.size() > max_type_text) return {};
   std::size_t open = 0;

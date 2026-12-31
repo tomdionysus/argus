@@ -997,5 +997,103 @@ TEST(Refs, SaysWhereTheHitsItCutStand) {
   EXPECT_TRUE(out.text.ends_with(" more not shown, all in tests; narrow with a path or raise budget\n")) << out.text;
 }
 
+// A receiver is a chain: fields, a method's returned reference, a subscript, a smart pointer, a
+// local taken from its initialiser, a lambda's init-capture and a range-for's element (b: Dagda
+// `hold->node`, Dannan `owner.agreement->`, Forest Quest `_p.felled.` and its range-for,
+// tomcully.com `self = shared_from_this()`, Macha `live_api().`). Each pair of rivals shares a
+// name, so only the chain decides.
+void add_chains(World& w) {
+  w.files.put(kRoot + "/chain/parts.h",
+              "#include <memory>\n"
+              "#include <span>\n"
+              "#include <vector>\n"
+              "namespace g {\n"
+              "class Felled { public: void restore(int n); };\n"
+              "class Crops { public: void restore(int n); };\n"
+              "class Live { public: int handle(int r); };\n"
+              "class Other { public: int handle(int r); };\n"
+              "class Services { public: Live& live(); Other& other(); };\n"
+              "class Keeper { public: void tend(int n); };\n"
+              "class Hedger { public: void tend(int n); };\n"
+              "struct Parts { Felled& felled; Crops& crops; std::span<Keeper* const> keepers; };\n"
+              "class Node;\n"
+              "struct Health { Node* node; };\n"
+              "class Node : public std::enable_shared_from_this<Node> {\n"
+              " public:\n"
+              "  void report();\n"
+              "  void open();\n"
+              " private:\n"
+              "  std::shared_ptr<Health> _health;\n"
+              "  Parts _p;\n"
+              "  std::unique_ptr<Services> _services;\n"
+              "};\n"
+              "class Pump { public: void report(); };\n"
+              "}  // namespace g\n");
+  w.files.put(kRoot + "/chain/node.cpp",
+              "#include \"parts.h\"\n"
+              "namespace g {\n"
+              "void Node::open() {\n"
+              "  _p.felled.restore(1);\n"
+              "  _p.crops.restore(2);\n"
+              "  _p.keepers[0]->tend(3);\n"
+              "  _services->live().handle(4);\n"
+              "  _services->other().handle(5);\n"
+              "  auto self = shared_from_this();\n"
+              "  self->_health->node->report();\n"
+              "  run([hold = _health] { hold->node->report(); });\n"
+              "  std::vector<std::unique_ptr<Felled>> all;\n"
+              "  for (const auto& f : all) f->restore(6);\n"
+              "  run([self = shared_from_this()] { self->_p.crops.restore(7); });\n"
+              "}\n"
+              "}  // namespace g\n");
+  w.files.put(kRoot + "/chain/owner_test.cpp",
+              "#include \"parts.h\"\n"
+              "struct Owner { std::unique_ptr<g::Felled> felled; };\n"
+              "TEST(Owner, Restores) {\n"
+              "  Owner owner;\n"
+              "  owner.felled->restore(8);\n"
+              "}\n");
+}
+
+TEST(Refs, ResolvesThroughAReceiverChain) {
+  World w;
+  add_chains(w);
+  auto out = w.run({.target = "g::Felled::restore", .kind = RefsKind::callers, .paths = {"chain"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "3 calls to g::Felled::restore  (chain/parts.h:5); 2 calls to other `restore`s left out\n"
+            "chain/node.cpp\n"
+            "   4  Node::open  _p.felled.restore(1);\n"
+            "  13  Node::open  for (const auto& f : all) f->restore(6);\n"
+            "chain/owner_test.cpp\n"
+            "  5  TEST(Owner, Restores)  owner.felled->restore(8);\n");
+  out = w.run({.target = "g::Crops::restore", .kind = RefsKind::callers, .paths = {"chain"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "2 calls to g::Crops::restore  (chain/parts.h:6); 3 calls to other `restore`s left out\n"
+            "chain/node.cpp\n"
+            "   5  Node::open  _p.crops.restore(2);\n"
+            "  14  Node::open  run([self = shared_from_this()] { self->_p.crops.restore(7); });\n");
+  out = w.run({.target = "g::Keeper::tend", .kind = RefsKind::callers, .paths = {"chain"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to g::Keeper::tend  (chain/parts.h:10)\n"
+            "chain/node.cpp\n"
+            "  6  Node::open  _p.keepers[0]->tend(3);\n");
+  out = w.run({.target = "g::Live::handle", .kind = RefsKind::callers, .paths = {"chain"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to g::Live::handle  (chain/parts.h:7); 1 call to another `handle` left out\n"
+            "chain/node.cpp\n"
+            "  7  Node::open  _services->live().handle(4);\n");
+  out = w.run({.target = "g::Node::report", .kind = RefsKind::callers, .paths = {"chain"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "2 calls to g::Node::report  (chain/parts.h:17)\n"
+            "chain/node.cpp\n"
+            "  10  Node::open  self->_health->node->report();\n"
+            "  11  Node::open  run([hold = _health] { hold->node->report(); });\n");
+}
+
 }  // namespace
 }  // namespace argus::query

@@ -29,4 +29,9 @@ std::string reached_type(core::Language language, std::string_view declared, boo
 // declare `name` so.
 std::string declared_type(core::Language language, std::string_view signature, std::string_view name);
 
+// The declared type of an element of a value declared `declared`, as written: the first template
+// argument of a container, or what a pointer points to. Empty when the text does not say, and for
+// a map, whose elements are not its first argument.
+std::string element_type(core::Language language, std::string_view declared);
+
 }  // namespace argus::lang

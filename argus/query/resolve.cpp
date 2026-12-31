@@ -25,6 +25,7 @@ using core::OccurrenceForm;
 using core::SymbolKind;
 
 constexpr std::size_t max_depth = 8;     // bases followed above a type
+constexpr std::size_t max_steps = 16;    // segments of a receiver chain followed
 constexpr std::size_t max_walks = 64;    // files whose includers one query works out
 constexpr std::size_t max_judged = 128;  // definitions a use is judged against; past it, by name
 constexpr std::size_t max_members = 24;  // members a scoped miss names
@@ -661,7 +662,7 @@ Sure Resolver::bare(const Use& use, Candidates& set, std::size_t which) {
 // The type an access through `receiver` reaches, a receiver that is no local: a field of the type
 // the use is in, a variable, or a field every type declares alike. Empty when the index does not
 // say.
-std::string Resolver::receiver_type(std::string_view receiver, bool arrow, const Place& at, core::Language language) {
+std::string Resolver::receiver_type(std::string_view receiver, std::optional<bool> arrow, const Place& at, core::Language language) {
   const bool dotted = receiver.starts_with('.');
   if (dotted) receiver.remove_prefix(1);
   std::vector<Definition> found;
@@ -670,7 +671,8 @@ std::string Resolver::receiver_type(std::string_view receiver, bool arrow, const
   }
   const auto reached = [&](const Definition& d) {
     const core::Language written = d.file->record.language;
-    return lang::reached_type(written, lang::declared_type(written, d.symbol.signature, receiver), arrow);
+    std::string declared = lang::declared_type(written, d.symbol.signature, receiver);
+    return arrow ? lang::reached_type(written, declared, *arrow) : declared;
   };
   const auto holds = [](SymbolKind kind) { return kind == SymbolKind::field || kind == SymbolKind::variable || kind == SymbolKind::constant; };
   if (!dotted && !at.type.empty()) {
@@ -696,6 +698,98 @@ std::string Resolver::receiver_type(std::string_view receiver, bool arrow, const
     if (std::string type = agreed(false); !type.empty()) return type;
   }
   return agreed(true);
+}
+
+std::string Resolver::member_type(std::string_view type, std::string_view name, core::Language language) {
+  std::string declared;
+  for (const Definition& d : named(name)) {
+    const SymbolKind kind = d.symbol.kind;
+    if (kind != SymbolKind::field && kind != SymbolKind::variable && kind != SymbolKind::constant && kind != SymbolKind::method &&
+        kind != SymbolKind::function) {
+      continue;
+    }
+    if (!one_family(d.file->record.language, language)) continue;
+    const std::string scope = scope_of(d.symbol.qualified, name);
+    if (scope.empty() || !(compatible(scope, type) || derives(type, scope))) continue;
+    // A definition outside its type (`R T::name()`) and one the signature does not type say nothing.
+    std::string one = lang::declared_type(d.file->record.language, d.symbol.signature, name);
+    if (one.empty()) continue;
+    if (!declared.empty() && one != declared) return {};
+    declared = std::move(one);
+  }
+  return declared;
+}
+
+std::string Resolver::function_type(std::string_view name, core::Language language) {
+  std::string declared;
+  for (const Definition& d : named(name)) {
+    if (d.symbol.kind != SymbolKind::function || !one_family(d.file->record.language, language)) continue;
+    std::string one = lang::declared_type(d.file->record.language, d.symbol.signature, name);
+    if (one.empty()) continue;
+    if (!declared.empty() && one != declared) return {};
+    declared = std::move(one);
+  }
+  return declared;
+}
+
+namespace {
+
+// A chain's segment less its `()` and `[]`, which are returned in order.
+std::string_view applied(std::string_view segment, std::string& marks) {
+  marks.clear();
+  while (segment.ends_with("()") || segment.ends_with("[]")) {
+    marks.insert(marks.begin(), segment[segment.size() - 2]);
+    segment.remove_suffix(2);
+  }
+  return segment;
+}
+
+}  // namespace
+
+std::string Resolver::chain_type(std::string_view chain, const Place& at, core::Language language) {
+  std::string declared;
+  std::string marks;
+  bool first = true;
+  for (std::size_t from = 0, steps = 0; from <= chain.size(); ++steps) {
+    if (steps == max_steps) return {};
+    const std::size_t cut = std::min(chain.find('\x1f', from), chain.size());
+    std::string_view segment = applied(chain.substr(from, cut - from), marks);
+    from = cut + 1;
+    // The first `()` of a name called is its return type, which its declared type already says.
+    std::size_t mark = 0;
+    if (first) {
+      first = false;
+      if (segment == "this") {
+        if (at.type.empty()) return {};
+        declared = at.type + "*";
+      } else if (segment.starts_with('@')) {
+        declared = segment.substr(1);
+      } else if (!marks.empty() && marks[0] == '(') {
+        mark = 1;
+        if (segment == "shared_from_this" && !at.type.empty()) {
+          declared = "std::shared_ptr<" + at.type + ">";
+        } else {
+          if (!at.type.empty()) declared = member_type(at.type, segment, language);
+          if (declared.empty()) declared = function_type(segment, language);
+        }
+      } else {
+        declared = receiver_type(segment, std::nullopt, at, language);
+      }
+    } else {
+      const bool arrow = segment.starts_with("->");
+      segment.remove_prefix(arrow ? 2 : 1);
+      const std::string type = lang::reached_type(language, declared, arrow);
+      if (type.empty()) return {};
+      declared = member_type(type, segment, language);
+      if (!marks.empty() && marks[0] == '(') mark = 1;
+    }
+    for (; mark < marks.size() && !declared.empty(); ++mark) {
+      if (marks[mark] != '[') return {};  // a value called: what it returns is not followed
+      declared = lang::element_type(language, declared);
+    }
+    if (declared.empty()) return {};
+  }
+  return declared;
 }
 
 Sure Resolver::judge(const Use& use, Candidates& set, std::size_t which) {
@@ -727,7 +821,17 @@ Sure Resolver::judge(const Use& use, Candidates& set, std::size_t which) {
       if (!c.member) return c_family(language) ? Sure::ruled_out : Sure::by_name;
       const Place at = place(use);
       if (use.via == "this" || use.via == "self") return at.type.empty() ? Sure::by_name : through(at.type, use, set, which, false);
-      const std::string type = receiver_type(use.via, use.form == OccurrenceForm::pointed, at, language);
+      const bool arrow = use.form == OccurrenceForm::pointed;
+      std::string via(use.via);
+      if (via.find('\x1f') != std::string::npos || via.ends_with(')') || via.ends_with(']')) {
+        const std::string declared = chain_type(via, at, language);
+        if (const std::string type = lang::reached_type(language, declared, arrow); !type.empty()) return through(type, use, set, which, false);
+        // A chain not followed: its last step read as a member of something, as before chains.
+        const std::size_t last = via.rfind('\x1f');
+        if (last == std::string::npos || via.ends_with(')') || via.ends_with(']')) return Sure::by_name;
+        via = "." + via.substr(last + (via.compare(last + 1, 2, "->") == 0 ? 3 : 2));
+      }
+      const std::string type = receiver_type(via, arrow, at, language);
       if (!type.empty()) return through(type, use, set, which, false);
       if (!c_family(language) && !use.via.starts_with('.')) return scoped(use.via, use, set, which);  // `Type.name`
       return Sure::by_name;

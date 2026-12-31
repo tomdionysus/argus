@@ -59,28 +59,55 @@ std::string_view text_of(TSNode node, std::string_view source) {
   return begin > end || end > source.size() ? std::string_view() : source.substr(begin, end - begin);
 }
 
+// `T x(a, b)` in a body, which the grammar reads as a function declared: a variable built from the
+// names, when each parameter is a bare name with no declarator. `T x()` declares a function.
+bool built_from_names(TSNode declarator) {
+  const TSNode parameters = field(declarator, "parameters");
+  const std::uint32_t count = ts_node_is_null(parameters) ? 0 : ts_node_named_child_count(parameters);
+  if (count == 0) return false;
+  for (std::uint32_t i = 0; i < count; ++i) {
+    const TSNode p = ts_node_named_child(parameters, i);
+    if (type_of(p) != "parameter_declaration" || !ts_node_is_null(field(p, "declarator")) || type_of(field(p, "type")) != "type_identifier") return false;
+  }
+  return true;
+}
+
 // The locals a declaration in a body, a parameter or a range-for declares, each with its type as
 // written and a `*` where its declarator points. A function declared, or a pointer to one, is none.
 void c_declared(TSNode node, std::string_view source, std::vector<Local>& out) {
   const std::string_view type = type_of(node);
+  if (type == "lambda_capture_initializer") {
+    // `[x = e]`: x is what e is.
+    const TSNode name = field(node, "left");
+    if (!ts_node_is_null(name) && type_of(name) == "identifier" && out.size() < max_locals) {
+      out.push_back(Local{std::string(text_of(name, source)), {}, field(node, "right"), false, {}});
+    }
+    return;
+  }
   if (type != "declaration" && type != "parameter_declaration" && type != "optional_parameter_declaration" && type != "for_range_loop") return;
   const TSNode written = field(node, "type");
   if (ts_node_is_null(written)) return;
   std::string_view base = text_of(written, source);
   if (base.size() > max_via) base = {};
+  // `auto x = e` is what e is; `for (auto& x : e)` an element of it.
+  const bool deduced = type_of(written) == "placeholder_type_specifier";
   const std::uint32_t count = ts_node_child_count(node);
   for (std::uint32_t i = 0; i < count && out.size() < max_locals; ++i) {
     const char* const field_name = ts_node_field_name_for_child(node, i);
     if (field_name == nullptr || std::strcmp(field_name, "declarator") != 0) continue;
     TSNode declarator = ts_node_child(node, i);
     bool pointer = false;
+    TSNode init = deduced && type == "for_range_loop" ? field(node, "right") : TSNode{};
     for (std::size_t depth = 0; depth < max_nesting && !ts_node_is_null(declarator); ++depth) {
       const std::string_view kind = type_of(declarator);
+      if (kind == "init_declarator" && deduced && type == "declaration") init = field(declarator, "value");
       if (kind == "pointer_declarator") {
         pointer = true;
       } else if (kind == "function_declarator") {
-        declarator = TSNode{};
-        break;
+        if (type != "declaration" || pointer || !built_from_names(declarator)) {
+          declarator = TSNode{};
+          break;
+        }
       } else if (kind != "init_declarator" && kind != "reference_declarator" && kind != "array_declarator" && kind != "parenthesized_declarator" &&
                  kind != "attributed_declarator") {
         break;
@@ -89,12 +116,13 @@ void c_declared(TSNode node, std::string_view source, std::vector<Local>& out) {
     }
     if (ts_node_is_null(declarator)) continue;
     if (type_of(declarator) == "identifier") {
-      out.push_back(Local{std::string(text_of(declarator, source)), base.empty() ? std::string() : std::string(base) + (pointer ? "*" : "")});
+      std::string declared = base.empty() || deduced ? std::string() : std::string(base) + (pointer ? "*" : "");
+      out.push_back(Local{std::string(text_of(declarator, source)), std::move(declared), init, type == "for_range_loop" && !ts_node_is_null(init), {}});
     } else if (type_of(declarator) == "structured_binding_declarator") {
       const std::uint32_t names = ts_node_named_child_count(declarator);
       for (std::uint32_t k = 0; k < names && out.size() < max_locals; ++k) {
         const TSNode name = ts_node_named_child(declarator, k);
-        if (type_of(name) == "identifier") out.push_back(Local{std::string(text_of(name, source)), {}});
+        if (type_of(name) == "identifier") out.push_back(Local{std::string(text_of(name, source)), {}, {}, false, {}});
       }
     }
   }
@@ -105,7 +133,18 @@ std::string c_reach(std::string_view type, bool arrow) { return reached_type(cor
 // tree-sitter reads these as names called; they are operators.
 constexpr std::string_view kCOperators[] = {"static_cast", "dynamic_cast", "const_cast", "reinterpret_cast", "typeid"};
 
-const Grammar kCFamily{"::", c_identifier, c_doc, kCClimbs, kCAccesses, "this", "identifier", c_declared, c_reach, kCOperators};
+const Grammar kCFamily{"::",
+                       c_identifier,
+                       c_doc,
+                       kCClimbs,
+                       kCAccesses,
+                       "this",
+                       "identifier",
+                       c_declared,
+                       c_reach,
+                       kCOperators,
+                       {"call_expression", "function"},
+                       {"subscript_expression", "argument"}};
 
 // A walk of a C or C++ syntax tree, collecting definitions. Function bodies are not entered:
 // what is defined inside one is not part of the file's map.

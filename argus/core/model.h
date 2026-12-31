@@ -21,7 +21,7 @@ namespace argus::core {
 // records it, and one built under another is built again, since a file whose bytes are unchanged
 // otherwise keeps what an older walk made of it. Raise it with any change to a walk's output;
 // `Lang.TheStructureVersionPinsTheWalks` fails until it is raised.
-inline constexpr std::uint32_t structure_version = 5;
+inline constexpr std::uint32_t structure_version = 6;
 
 enum class Language : std::uint8_t { none = 0, c, cpp, javascript, typescript, tsx, rust, python, shell, markdown, cmake, yaml };
 
@@ -83,10 +83,15 @@ enum class OccurrenceForm : std::uint8_t {
   bare = 0,   // `name`
   local,      // `name`, a local or parameter of the definition it is in
   qualified,  // `via::name`: via is the qualifier as written, less template arguments
-  member,     // `x.name`: via is `x`, or `.x` when x is itself a member of something
-  pointed,    // `x->name`: via as for member
-  typed,      // `x.name` or `x->name`, x a local or parameter: via is the type the access reaches
-  unknown     // on an expression, or in an initialiser that names no type: nothing to resolve by
+  // `x.name`: via is `x`, or `.x` when x is itself a member of something. In C and C++ a longer
+  // receiver is its chain, segments joined by '\x1f': a root (a name, `this`, `@type` for a local
+  // of that declared type, or a call such as `shared_from_this()`), then each step `.m` or `->m`;
+  // a root or a step is followed by `()` when called and `[]` when subscripted (`_p\x1f.keepers[]`
+  // for `_p.keepers[0]->name`). A chain of one plain root is recorded as above.
+  member,
+  pointed,  // `x->name`: via as for member
+  typed,    // `x.name` or `x->name`, x a local or parameter: via is the type the access reaches
+  unknown   // on an expression, or in an initialiser that names no type: nothing to resolve by
 };
 
 struct Occurrence {

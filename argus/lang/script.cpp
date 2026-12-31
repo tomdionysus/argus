@@ -41,7 +41,7 @@ void bound(TSNode pattern, std::string_view source, std::vector<Local>& out, std
   if (type == "identifier" || type == "shorthand_property_identifier_pattern") {
     const auto from = ts_node_start_byte(pattern);
     const auto to = ts_node_end_byte(pattern);
-    if (to > from && to <= source.size()) out.push_back(Local{std::string(source.substr(from, to - from)), {}});
+    if (to > from && to <= source.size()) out.push_back(Local{std::string(source.substr(from, to - from)), {}, {}, false, {}});
   } else if (type == "assignment_pattern" || type == "object_assignment_pattern") {
     bound(field(pattern, "left"), source, out, depth + 1);
   } else if (type == "pair_pattern") {
@@ -73,7 +73,7 @@ void script_declared(TSNode node, std::string_view source, std::vector<Local>& o
   }
 }
 
-const Grammar kScript{".", script_identifier, script_doc, kScriptClimbs, kScriptAccesses, "this", "identifier", script_declared, nullptr, {}};
+const Grammar kScript{".", script_identifier, script_doc, kScriptClimbs, kScriptAccesses, "this", "identifier", script_declared, nullptr, {}, {}, {}};
 
 bool is_function_value(std::string_view type) {
   return type == "arrow_function" || type == "function_expression" || type == "function" || type == "generator_function";

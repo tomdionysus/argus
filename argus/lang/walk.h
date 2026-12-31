@@ -60,10 +60,22 @@ struct Access {
   AccessKind kind;
 };
 
-// A local or a parameter, with its type as written; empty when the declaration does not say.
+// A local or a parameter, with its type as written; empty when the declaration does not say. One
+// declared `auto`, or captured by a lambda as `x = e`, has instead the expression it is taken
+// from, `init`, and is an element of it with `element` (a range-for's); the walk keeps the
+// receiver chain of that expression in `chain`.
 struct Local {
   std::string name;
   std::string type;
+  TSNode init{};
+  bool element = false;
+  std::string chain;
+};
+
+// A node that applies its `field` child: a call (`f(x)`) or a subscript (`a[i]`).
+struct Applied {
+  std::string_view parent;
+  const char* field;
 };
 
 // A via longer than this says nothing: the use is recorded as unknown. Locals past the bound in
@@ -84,6 +96,9 @@ struct Grammar {
   // The type `x.name` (`x->name` with `arrow`) reaches for an x declared with `type`; null as above.
   std::string (*reach)(std::string_view type, bool arrow);
   std::span<const std::string_view> operators;  // names the grammar reads as identifiers that are the language's own: never kept
+  // Where a receiver chain is followed (a grammar with `reach`), how a receiver is called and subscripted.
+  Applied call;
+  Applied subscript;
 };
 
 class Walk {
@@ -137,6 +152,9 @@ class Walk {
   // How the name at the end of the path was written, inside symbol `enclosing`.
   Written written(const std::vector<TSNode>& nodes, const std::vector<const char*>& fields, std::int32_t enclosing) const;
   Written on_receiver(TSNode holder, TSNode name, std::int32_t enclosing) const;
+  // The receiver chain `node` is (core/model.h, OccurrenceForm::member), or empty when it is none
+  // the walk follows.
+  std::string chain(TSNode node, std::int32_t enclosing, std::size_t depth) const;
   const Access* access_at(std::string_view parent, const char* at) const;
 
   // Keeps what `node` declares as locals of `enclosing`, when that is a function or a method and

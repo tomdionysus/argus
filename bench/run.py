@@ -14,6 +14,7 @@
 
 import argparse
 import json
+import shutil
 import os
 import re
 import subprocess
@@ -147,6 +148,9 @@ def main():
     spec = json.load(open(os.path.join(HERE, "cases.json")))
     cases = [c for c in spec["cases"] if not args.only or c["id"] == args.only]
 
+    # Every run indexes cold: a store left by an earlier build of the same structure version
+    # would hold that build's walk.
+    shutil.rmtree(os.path.join(WORK, "cache"), ignore_errors=True)
     watch = Watch()
     rows = []
     indexed = {}

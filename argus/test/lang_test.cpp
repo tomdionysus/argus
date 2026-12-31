@@ -359,10 +359,10 @@ TEST(Lang, AUseSaysHowItWasWritten) {
                 "open 14 typed Session",
                 "open 15 typed Session",
                 "reset 16 typed std::optional",
-                "open 17 unknown",
-                "open 18 unknown",
+                "open 17 member make()",
+                "open 18 member make()",
                 "_next 19 typed Session",
-                "close 19 pointed ._next",
+                "close 19 pointed @Session\x1f._next",
                 "core 20 bare",
                 "fold 20 qualified core",
                 "make_unique 21 qualified std",
@@ -376,6 +376,37 @@ TEST(Lang, AUseSaysHowItWasWritten) {
                 "run 30 qualified a::b",
                 "x 30 unknown"},
                {});
+}
+
+// In a body, `T x(a);` with only names between the brackets is a variable built from them, though
+// the grammar reads a function declared (Forest Quest's `game::Felled felled(land);`). `T x();`
+// and a parameter written with a declarator stay declarations of functions.
+TEST(Lang, AVariableBuiltFromNamesIsALocal) {
+  Parser parser;
+  const core::Structure structure = parser.parse(Language::cpp,
+                                                 "void f(Land land, Sea sea) {\n"       // 1
+                                                 "  game::Felled felled(land, sea);\n"  // 2
+                                                 "  felled.restore(1);\n"               // 3
+                                                 "  Felled none();\n"                   // 4
+                                                 "  none.restore(2);\n"                 // 5
+                                                 "  Felled named(Land l);\n"            // 6
+                                                 "  named.restore(3);\n"                // 7
+                                                 "}\n");                                // 8
+  expect_lines(written_lines(structure), {"restore 3 typed game::Felled", "restore 5 member none", "restore 7 member named"}, {});
+}
+
+// The type of an element, as written: a container's first template argument, what a pointer
+// points to; nothing for a map, whose elements are pairs, or a type that holds none.
+TEST(Lang, TheTypeOfAnElement) {
+  using core::Language;
+  EXPECT_EQ(element_type(Language::cpp, "std::vector<std::unique_ptr<Felled>>"), "std::unique_ptr<Felled>");
+  EXPECT_EQ(element_type(Language::cpp, "const std::span<Keeper* const>&"), "Keeper* const");
+  EXPECT_EQ(element_type(Language::cpp, "std::array<Spot, 4>"), "Spot");
+  EXPECT_EQ(element_type(Language::cpp, "Node**"), "Node*");
+  EXPECT_EQ(element_type(Language::cpp, "std::map<int, Node>"), "");
+  EXPECT_EQ(element_type(Language::cpp, "std::unordered_map<int, Node>"), "");
+  EXPECT_EQ(element_type(Language::cpp, "Node"), "");
+  EXPECT_EQ(element_type(Language::python, "list[Node]"), "");
 }
 
 // The type an access reaches, from a declared type as written: the type itself through `.`; through
@@ -1085,7 +1116,8 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
       {Language::cpp,
        "#include <vector>\nnamespace n {\ntemplate <class T> class A : public B<T>, C {\n public:\n  A();\n  int m() const { return k(x) + ::h(); }\n};\n"
        "TEST(S, T) { EXPECT_EQ(f(), 1); }\nclass N_API D { int _v N_GUARDED_BY(_m); void p() N_REQUIRES(_m); };\nint q() { auto l = [&]() N_REQUIRES(_m) -> "
-       "int { return 1; }; return l(); }\nvoid w(void (*cb)(), Fn done) { cb(); done(); }\n}  // namespace n\n"},
+       "int { return 1; }; return l(); }\nvoid w(void (*cb)(), Fn done) { cb(); done(); }\n"
+       "void z(P p) { auto s = p.q(); s->r[0].t(); [h = s] { h->u(); }; }\n}  // namespace n\n"},
       {Language::javascript, "import x from './x.js';\nconst y = require('y');\nexport class A extends x.B { m() { return f(); } }\nfunction g() {}\n"},
       {Language::typescript,
        "import type { T } from '../t';\nexport interface I extends J<T> { a: number }\nexport class C implements I { a = 1; }\ntype U = T | I;\n"
@@ -1110,7 +1142,7 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
     for (const core::Symbol& symbol : s.symbols)
       all += symbol.signature + " " + std::to_string(static_cast<int>(symbol.kind)) + " " + std::to_string(symbol.parent) + "\n";
   }
-  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{5}, std::uint64_t{2427602185308641114u})) << all;
+  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{6}, std::uint64_t{14556835218309159869u})) << all;
 }
 
 }  // namespace

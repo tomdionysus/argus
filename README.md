@@ -282,10 +282,16 @@ The kind may also be given as `--kind callers`, as the MCP tool names it.
 calls, grouped by file and labelled with the definition each is in. Each use
 is judged against the definitions the target names, by what is written: the
 declared type of its receiver, its qualifier, the definition it stands in,
-and the files its file includes or imports. The answer gives the uses
-resolved to the target first, then, under `matched by name only:`, those the
-text could not decide (a receiver declared `auto`, say), and its heading
-counts the uses of other definitions of the name, which it leaves out:
+and the files its file includes or imports. In C and C++ a receiver is
+followed along its chain (`_p.felled.restore()`, `self->_store->unlock()`,
+`services_->live_api().handle()`, `keepers[0]->tend()`): each field's
+declared type, each method's return type, a container's element, what a
+smart pointer holds, and a local declared `auto`, a lambda's `[x = e]` or a
+range-for's element taken from what it is initialised with. The answer gives
+the uses resolved to the target first, then, under `matched by name only:`,
+those the text could not decide (a receiver whose chain passes through a
+template's own parameter, say), and its heading counts the uses of other
+definitions of the name, which it leaves out:
 
 ```
 1 call to net::Session::open  (net/session.h:5); 1 more matched by name only; 2 calls to other `open`s left out
