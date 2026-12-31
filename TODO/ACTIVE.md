@@ -61,8 +61,34 @@ Next, in order, all on develop until the release:
    bench/results/<version>.md`. The LDC accepted the baseline and checked
    that every budget cut says so. The 0.2.0 design (below) is with the
    LDC for Tom.
-5. (b), receiver types: tomcully.com's shared_from_this calls, Forest
-   Quest 5 to 15, Dannan 72, Ilmarinen's generic hook. Then the release.
+5. In progress: (b), receiver types, the biggest gap (8 of 22 in the
+   benchmark). The LDC accepted the order: (b), then one release. Design
+   (not yet coded; red tests first, in refs_test.cpp):
+   - The walk keeps a receiver chain, not one step: via is segments
+     joined by '\x1f': a root (a name, `this`, `@<declared type>` for a
+     typed local, or a call root such as `shared_from_this()`), then
+     steps `.m`, `->m`, each with `()` when called or `[]` when
+     subscripted. The final access stays the form (member or pointed).
+     One step with a plain root is recorded as today.
+   - Locals declared `auto` (an init-declarator's value), lambda
+     init-captures (`lambda_capture_initializer`) and range-for elements
+     (`for_range_loop`'s right, plus `[]`) take their initialiser's
+     chain; `Local` gains the initialiser node; Walk::declare splices it.
+   - The resolver follows the chain: a root name is a field of the
+     enclosing type or its bases, else a variable; `shared_from_this()`
+     is std::shared_ptr<enclosing>. Each step finds the member in the
+     reached type: a field's declared type, a method's return type from
+     its signature; `[]` takes the first template argument or drops a
+     `*`. When the chain fails, the last step falls back to today's
+     `.m` rule. Raise core::structure_version (5 to 6) and its pin.
+   - Cases: Dagda 1 (`[hold = _health]`, hold->node->), Dannan 2
+     (owner.agreement->), Forest Quest 1 (_p.felled., town.felled.) and 2
+     (range-for over unique_ptr), tomcully.com 1 and 2 (self = 
+     shared_from_this(), self->_store->), Macha 1 (live_api().). Deferred:
+     AthenaSIP 2 (auto from a conditional over Result<T>::value, needs
+     template substitution) and Ilmarinen's generic TS hook.
+   - Tools: build/scratch/dump is an existing tree dumper binary (check
+     its usage) for the node shapes. Then the release.
 6. (c), (d).
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
