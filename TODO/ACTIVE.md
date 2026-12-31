@@ -46,6 +46,11 @@ Next, in order:
      The same, Macha on 0.1.10: `LiveChannelsApi off(nullptr,
      rig.collator, [] { return int64_t{0}; }, rig.time, "node", "e");`
      (test_live_channels_api.cpp:487) leaves `off.handle` at :491 by name.
+   - Constructor calls from initialiser lists: `node_(config, ...)` for a
+     member of the class's type, and `NodeRuntime(...)` for a base, are
+     not callers of the constructor (Macha, 0.1.10: `refs
+     NodeRuntime::NodeRuntime --kind callers` finds none of
+     src/service/service.cpp:60 and tests/test_support.hpp:488).
    Open, small:
    - refs' "3 more matched by name only" over 2 entries listed, one prism
      line holding two (tomcully.com; prism is 34).
