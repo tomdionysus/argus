@@ -3,6 +3,16 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.1.10: a field's type from its own file's type (2026-12-31)
+
+Released at once for a wrong answer (Tom, Decisions). 422 of 422.
+
+- A field's or member's type is read from the type of the name defined in
+  the use's own file; where that file has none, the other definitions must
+  agree, else the use stays by name. Before, the first type of the name in
+  any file was taken, so each test's anonymous-namespace `struct Rig { X
+  api; }` took one file's X (Macha). `Refs.AFieldIsReadFromItsOwnFilesType`.
+
 ## 0.1.9: receiver chains, the stale mark, grep's options, the store by release, the benchmark (2026-12-31)
 
 Batched (Tom: no release for a small group). 421 of 421.

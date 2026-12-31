@@ -23,7 +23,7 @@ Next, in order:
    from its server before the move; the 0.1.9 CLI resolves service.cpp:271.
    Two servers (Ilmarinen's, Dagda's) run a build older than the idle
    tick, so they move only after their session's next calls: no hang.
-   WRONG, fixed on develop (422 tests): a field's type was read from the
+   WRONG, fixed in 0.1.10 (422 tests): a field's type was read from the
    first type of the name in any file, so each test's anonymous-namespace
    `struct Rig { X api; }` took one file's X (Macha: test_live_channels_
    api.cpp:92 and test_recordings_api.cpp:134 resolved to LiveApi::handle).
@@ -460,6 +460,10 @@ Questions for Tom, each with a recommendation:
   installed tag. Everything else gathers on develop. Why: each release
   moves every server and costs a round of retests while the reported
   issues barely move.
+- 2026-12-31, a wrong answer in an installed tag is released at once,
+  like a regression or a hang (Tom: "Cut 0.1.10 now", for Macha's `Rig`
+  field types). Why: the sessions act on "resolved" as sure, so a wrong
+  one costs more than a miss.
 - 2026-12-31, the store is keyed by the release as well as the structure
   version (Tom: "Key by release"). Why: a walk change shipped without a
   structure raise left Tenkai 68 wrong on 0.1.7; keying by release makes
