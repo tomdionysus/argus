@@ -29,6 +29,62 @@ State (2026-12-31):
   Phase 0 parks it on `feature/outside-index`; its substance returns as
   an evidence class in phase 3.
 
+IN HAND NOW (2026-12-31, after 0.1.11): Macha's rank (a) in 0.1.11.
+`find name=LiveChannelsApi
+root=/Users/tom/devroot/macha/build/scratch/ch-tree`: ch-tree is a `git
+archive | tar -x` extract with no `.git`, under macha's work tree in an
+ignored directory. Came back: macha's own working copy's definitions, with
+no first line naming a root. Expected: ch-tree's own files. Mechanism, by
+reading (not yet proven by a red test): `index::resolve_root` (root.cpp
+line 93) sends a path to `find_root`, the nearest `.git` above it, which
+is macha's top; that equals the session's root, so `refresh`
+(tools/argus.cpp 139-146) treats the call as the session's and prints no
+heading; the index of macha does not hold the ignored extract at all.
+Intended fix, as a reading of the existing rule ("or stays the directory
+when there is none"): a directory the work tree above it ignores is in no
+work tree, so it is its own root, walked as a plain directory
+(`FileSet::list` walks when the root has no `.git`). It needs git's word
+(`git -C <top> check-ignore -q -- <path>`, exit 0 ignored, 1 not) through
+`port::Process` with a deadline, so `resolve_root` gains a process port
+(callers: tools/argus.cpp 139 and 759); when git cannot say, the path goes
+to the top as now. Red tests first in root_test.cpp (a fake process;
+see how file_set_test.cpp fakes git): an ignored directory under the
+session's tree is its own root; a tracked one still goes to the top; git
+failing goes to the top. Then check on macha's tree by hand, the whole
+suite, and release 0.1.12 under the cycle (a wrong answer in an installed
+tag is released at once): version, commit, ff main, tag, push, clean
+clone, install, benchmark, COMPLETED.md, a note to Macha and one line to
+the LDC. If Tom would rather such a root be refused, it is a few lines.
+
+Also arrived after 0.1.11, none a wrong answer, no release for them:
+- Forest Quest, `refs forestquest::game::Keeper::tend --kind callers`:
+  (1) a by-name call with two arguments is listed for a one-parameter
+  method (game_forest_test.cpp:1179 `w.snares->tend(t, at)`): the arity
+  rule misses it; (2) calls that resolve to an override
+  (Groundkeeper::tend) are "by name only" on the base, where "through a
+  derived type" is the truth. Both for phase 3 (`cfamily`: classes split
+  by arity; a class for calls through a derived type). To acknowledge.
+- Ilmarinen: `root` right on its worktree (build/wt-merge, line 479);
+  asks Tom for `allow:` prefixes /Users/tom/devroot/dannan and
+  /Users/tom/devroot/dagda. To put to Tom (recommend one prefix,
+  /Users/tom/devroot).
+- Tenkai's idea: the refusal should give config.yaml's full path and the
+  exact `allow:` line to add. Small; with the next release that touches
+  root.cpp (0.1.12 may carry it, being the same message).
+- Slip to own: this session read `~/.config/argus/config.yaml` with cat,
+  outside the two trees. Told to Tom in the next report; not again.
+
+To ask Tom in one round (AskUserQuestion), once 0.1.12 is out or at once
+if blocked: (1) `CLAUDE.md`'s changed text (what the repository is, read
+first adds the harness plan, factories allowed for loading a plugin, old
+tests retired by list with his sign-off, `argus-next` never installed);
+(2) start phase 1, the specification on paper; (3) `allow:
+[/Users/tom/devroot]` in the machine's config, his to write, in place of
+a prefix per session; (4) the repository's file: its name and form, given
+"no repo except argus itself should mention Argus" (recommend: none in
+the repository in 0.2.0; per-root settings under `roots:` in the user's
+config; revisit with interface v1).
+
 Next, in order:
 1. Phase 0, on Tom's word ("Yes, release as 0.1.11"): RELEASED.
    0.1.11 is tagged from main (85b0a48), pushed, and installed from a
@@ -37,15 +93,17 @@ Next, in order:
    3 partial, 4 missed, 0 wrong, as 0.1.10; servers 21 before and 21
    after. The record is in COMPLETED.md. The unbuilt "outside the
    index" change stays parked on `feature/outside-index` for phase 3.
+   Notes sent to Tenkai, to each of the other 20 sessions and one line
+   to the LDC. Tenkai retested at once: the Scene brief is right over
+   MCP and the CLI, and `root` answers from tenkai-public.
    Left of phase 0:
-   d. Notes: Tenkai (retest `brief Scene --path lib/Scene.ts`); every
-      session (0.1.11 answers for a root named in the call, so
-      worktrees work through MCP; what 0.2.0 now is); one line to the
-      LDC (version, tests, servers, open (a) cases).
    e. Put `CLAUDE.md`'s changed rules to Tom (harness plus libraries,
       factories for loading a plugin, and the rest the rulings change).
-   For Tom, from the release: the `allow:` and `trees:` lines for
-   `~/.config/argus/config.yaml` are his to write (README, "root").
+      ASKED, with phase 1's start and the two open questions.
+   The config: Tenkai, at Tom's word, created
+   `~/.config/argus/config.yaml` with `allow:
+   [/Users/tom/devroot/tenkai-public]`. The file is one for the machine:
+   other sessions' roots are added to that list, by Tom's word each time.
    Known limit found on the way, for the `script` plugin: two modules'
    exported declarations of one name are one candidate; a path leads
    brief's head but does not divide their uses.
@@ -60,12 +118,6 @@ Open questions (the plan's "Open"): `argus_tests` as one binary for the
 new line; the name and form of the repository's file.
 
 Who waits on what:
-- Tenkai, rank (a), in the installed 0.1.10: `brief Scene
-  path=["lib/Scene.ts"]` says "used in: 2 references; 125 references to
-  other `Scene`s left out" and "tests: none", while 21 files import
-  lib/Scene.ts (spec/Scene_spec.ts:3 among them). With path choosing a TS
-  definition, importers' uses must be credited to it; the same class as
-  Nightcap 63. Not yet looked at, not yet answered. Phase 0.
 - Anghammarad: `find Changed kind=struct` and grep with path
   build/wt-conform/** found nothing, the worktree being under an ignored
   build/. The root argument answers it (`root=build/wt-conform`) once
