@@ -45,11 +45,33 @@ Next, in order:
       path; yet `refs Scene --path spec/Scene_spec.ts` says "no
       references ... 12 matched by name only" for a file whose line 3
       is `import Scene from '../lib/Scene.ts'`. So the import graph is
-      right and the judgement is not. Mechanism not yet proven; look
-      at `Resolver::by_reach` and `reaches_any` (resolve.cpp about
-      548-572), the default-import form, and why brief (brief.cpp
-      `counted`, line 112) calls by-name uses "other". Then a red test
-      in brief_test.cpp and refs_test.cpp, then the fix on develop.
+      right and the judgement is not. MECHANISM PROVEN on a fixture
+      (build/scratch/scene): `Resolver::module_own` (resolve.cpp)
+      calls a top-level TypeScript declaration its file's own when its
+      signature does not start with `export` and the file exports
+      something else. Tenkai writes `class Scene extends Container`
+      and, later, `export default Scene`: the class is exported, by a
+      statement of its own, and the parser records nothing of that
+      statement. So the class is taken as private to lib/Scene.ts and
+      every importer's use is put with "other `Scene`s". The fix: the
+      parser records each local name an export statement names
+      (`export default X`, `export { a, b as c }`; not a re-export
+      `from` another module) as a relation of a new kind `exports`,
+      and `module_own` treats a declaration so named as exported.
+      REDS WRITTEN and seen failing (3 red, 1 guard green):
+      Lang.ANameExportedByItsOwnStatementIsRecorded,
+      Refs.AClassExportedByALaterStatementIsItsImporters,
+      Brief.AClassExportedByALaterStatementIsCreditedItsImportersUses,
+      and the guard Refs.WhatAModuleExportsByStatementLeavesTheRestItsOwn.
+      `RelationKind::exports` is added in core/model.h. STILL TO DO:
+      emit the relation in lang/script.cpp (the `export_statement`
+      branch, about line 106); read it in `module_own`; raise
+      segment.cpp's bound on the relation kind (line 818) and check
+      every reader of relations ignores the new kind (refs.cpp 354,
+      resolve.cpp 486 and the bases loop already filter by kind); the
+      parser's output changes, so check whether the store or parser
+      version must rise so old caches are rebuilt; then the whole
+      suite, and the real Tenkai tree by hand.
    c. Whole suite green; set the version to 0.1.11 (0.2.0 is kept for
       the harness); merge develop to main; tag 0.1.11; push; install
       from a clean clone with `cmake --install`; benchmark with the
