@@ -676,11 +676,17 @@ int mcp_command(World& world, const std::vector<std::string_view>& args) {
   const std::string session_id = world.environment.variable("CLAUDE_CODE_SESSION_ID").value_or("");
   const std::string root = index::find_root(world.files, world.environment.current_directory());
   std::optional<mcp::CallEntry> pending;
+  // The check of a new binary runs on a thread of its own, never the indexer's workers; it is
+  // stopped before the Upgrade that posts to it goes.
+  system::ThreadPool checks{1, 1};
+  mcp::Upgrade upgrade(world.files, world.process, checks, port::Logger(world.log, "mcp"), world.environment.executable().value_or(""), version, root);
   mcp::Server server(
       mcp::tool_list(),
       [&](const std::string& name, const mcp::Json& arguments) {
         const auto began = world.clock.steady();
         auto answer = tools.call(name, arguments);
+        // An answer from a binary about to be replaced says so, and which versions.
+        if (answer.result) answer.result->text.insert(0, upgrade.stale_note());
         if (session) session->count();
         mcp::CallEntry& entry = pending.emplace();
         entry.wall = world.clock.wall_seconds();
@@ -697,10 +703,6 @@ int mcp_command(World& world, const std::vector<std::string_view>& args) {
       },
       version);
   if (resumed) server.resume(state);
-  // The check of a new binary runs on a thread of its own, never the indexer's workers; it is
-  // stopped before the Upgrade that posts to it goes.
-  system::ThreadPool checks{1, 1};
-  mcp::Upgrade upgrade(world.files, world.process, checks, port::Logger(world.log, "mcp"), world.environment.executable().value_or(""), version, root);
   warmup.begin();
   std::thread startup([&world, &warmup] {
     warmup.run([&world](std::string& error) -> std::optional<mcp::Indexed> {

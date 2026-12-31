@@ -138,6 +138,11 @@ binary. The registration and the permission rule name
 the server and the installed path, not a version, and stay as they are. A new index format is built
 on first use beside the old one, which `argus gc` later removes.
 
+An answer given in between, by the old binary once the new one is
+installed, starts with a line that says so: `argus 0.1.8 answered; argus
+0.1.9 is installed and takes over shortly` (before the check has passed it
+says "a newer binary"). Any other answer carries no version.
+
 ## What it answers
 
 `find`, `grep` and `refs` list the project's own code first, then its tests,

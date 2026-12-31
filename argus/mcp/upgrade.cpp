@@ -99,6 +99,22 @@ void Upgrade::after_answer(bool quiet, const std::string& state) {
   after_answer(quiet, state);
 }
 
+std::string Upgrade::stale_note() const {
+  if (_executable.empty()) return {};
+  Phase phase;
+  std::string ready;
+  {
+    core::Lock lock(_mutex);
+    phase = _phase;
+    ready = _ready;
+  }
+  const Identity now = identity();
+  const bool noticed = phase != Phase::idle;
+  if (!noticed && (!now.exists || now == _known)) return {};
+  const std::string newer = phase == Phase::ready ? "argus " + ready : std::string("a newer binary");
+  return "argus " + _version + " answered; " + newer + " is installed and takes over shortly\n";
+}
+
 void Upgrade::check() {
   Phase next = Phase::idle;
   std::string version;

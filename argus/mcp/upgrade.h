@@ -38,6 +38,11 @@ class Upgrade {
   // otherwise; it waits on no child itself.
   void after_answer(bool quiet, const std::string& state);
 
+  // A line to put before an answer while a newer binary is installed and has not yet taken over,
+  // naming this version and the new one once its check has passed; empty otherwise. Called on
+  // the serving thread; it reads the binary's identity, and waits on nothing else.
+  std::string stale_note() const;
+
  private:
   struct Identity {
     bool exists = false;
@@ -59,7 +64,7 @@ class Upgrade {
   std::string _version;
   std::string _root;
   Identity _known;  // the serving thread's: the file as last acted on (at start, checked or refused)
-  core::Mutex _mutex;
+  mutable core::Mutex _mutex;
   Phase _phase ARGUS_GUARDED_BY(_mutex) = Phase::idle;
   std::string _ready ARGUS_GUARDED_BY(_mutex);  // the version that passed its check
 };

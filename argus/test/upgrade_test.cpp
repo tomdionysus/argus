@@ -194,5 +194,36 @@ TEST(Upgrade, AResumedServerDoesNotMoveAgain) {
   EXPECT_TRUE(w.process.calls.empty());
 }
 
+// An answer given while a newer binary is installed and has not yet taken over says so, and
+// which versions; any other answer carries nothing (Dannan, Nightcap; Tom: "Only when it differs").
+TEST(Upgrade, AnAnswerFromAnOutgoingBinarySaysSo) {
+  World w;
+  HeldExecutor background;
+  Upgrade upgrade = w.make(background);
+  EXPECT_EQ(upgrade.stale_note(), "") << "nothing installed";
+  w.install("1.0.1");
+  EXPECT_EQ(upgrade.stale_note(), "argus 1.0.0 answered; a newer binary is installed and takes over shortly\n") << "before it is noticed";
+  upgrade.after_answer(false, kState);
+  EXPECT_EQ(upgrade.stale_note(), "argus 1.0.0 answered; a newer binary is installed and takes over shortly\n") << "while it is checked";
+  background.run_held();
+  EXPECT_EQ(upgrade.stale_note(), "argus 1.0.0 answered; argus 1.0.1 is installed and takes over shortly\n") << "checked, waiting for quiet";
+}
+
+TEST(Upgrade, ABinaryThatFailedItsCheckMarksNoAnswer) {
+  World w;
+  Upgrade upgrade = w.make();
+  w.files.put(kBinary, "broken");
+  w.process.answer(kBinary + " --version", "", 1, "dyld: missing symbol");
+  upgrade.after_answer(true, kState);
+  EXPECT_EQ(upgrade.stale_note(), "") << "this server stays, so it is the current one";
+}
+
+TEST(Upgrade, AServerThatNeverUpgradesMarksNoAnswer) {
+  World w;
+  Upgrade upgrade(w.files, w.process, w.inline_executor, port::Logger(w.log, "mcp"), "", "1.0.0", kRoot);
+  w.install("1.0.1");
+  EXPECT_EQ(upgrade.stale_note(), "");
+}
+
 }  // namespace
 }  // namespace argus::mcp
