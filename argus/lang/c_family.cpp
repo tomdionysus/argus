@@ -134,6 +134,19 @@ void c_declared(TSNode node, std::string_view source, std::vector<Local>& out) {
 
 std::string c_reach(std::string_view type, bool arrow) { return reached_type(core::Language::cpp, type, arrow); }
 
+// The smart pointer `make_unique<T>(x)`, `std::make_shared<T>(x)` and their kin return.
+std::string c_made(TSNode call, std::string_view source) {
+  TSNode function = field(call, "function");
+  if (!ts_node_is_null(function) && type_of(function) == "qualified_identifier") function = field(function, "name");
+  if (ts_node_is_null(function) || type_of(function) != "template_function") return {};
+  const std::string_view name = text_of(field(function, "name"), source);
+  const std::string_view arguments = text_of(field(function, "arguments"), source);
+  if (arguments.empty()) return {};
+  if (name == "make_unique" || name == "make_unique_for_overwrite") return "std::unique_ptr" + std::string(arguments);
+  if (name == "make_shared" || name == "make_shared_for_overwrite" || name == "allocate_shared") return "std::shared_ptr" + std::string(arguments);
+  return {};
+}
+
 // tree-sitter reads these as names called; they are operators.
 constexpr std::string_view kCOperators[] = {"static_cast", "dynamic_cast", "const_cast", "reinterpret_cast", "typeid"};
 
@@ -148,7 +161,9 @@ const Grammar kCFamily{"::",
                        c_reach,
                        kCOperators,
                        {"call_expression", "function"},
-                       {"subscript_expression", "argument"}};
+                       {"subscript_expression", "argument"},
+                       c_made,
+                       "conditional_expression"};
 
 // A walk of a C or C++ syntax tree, collecting definitions. Function bodies are not entered:
 // what is defined inside one is not part of the file's map.
@@ -211,7 +226,9 @@ class CFamily : public Walk {
     const std::uint32_t count = ts_node_named_child_count(node);
     for (std::uint32_t i = 0; i < count; ++i) {
       const TSNode child = ts_node_named_child(node, i);
-      if (first_row) {
+      if (!in_type && i + 1 < count && macro_made(child, ts_node_named_child(node, i + 1), parent, scope)) {
+        ++i;
+      } else if (first_row) {
         definition(child, depth + 1, parent, scope, in_type, first_row);
       } else {
         visit(child, depth + 1, parent, scope, in_type);
@@ -434,6 +451,34 @@ class CFamily : public Walk {
       if (type_of(child) == "type_qualifier" && text(child) == word) return true;
     }
     return false;
+  }
+
+  // `NAME("suite", name) { ... }`: a macro's call with a string, which tree-sitter reads as a
+  // statement and then a block, is one definition, as `TEST(Suite, Name)` is. It is named by its
+  // last plain argument, or else its first string; its body is not entered.
+  bool macro_made(TSNode statement, TSNode body, std::int32_t parent, const std::string& scope) {
+    if (type_of(statement) != "expression_statement" || type_of(body) != "compound_statement" || ts_node_named_child_count(statement) != 1) return false;
+    const TSNode call = ts_node_named_child(statement, 0);
+    if (type_of(call) != "call_expression") return false;
+    const TSNode function = field(call, "function");
+    if (ts_node_is_null(function) || type_of(function) != "identifier" || !macro_like(text(function))) return false;
+    const TSNode arguments = field(call, "arguments");
+    const std::uint32_t n = ts_node_is_null(arguments) ? 0 : ts_node_named_child_count(arguments);
+    std::string named;
+    for (std::uint32_t k = 0; k < n; ++k) {
+      const TSNode argument = ts_node_named_child(arguments, k);
+      if (type_of(argument) == "identifier") {
+        named = text(argument);
+      } else if (type_of(argument) == "string_literal" && named.empty() && ts_node_named_child_count(argument) == 1) {
+        named = text(ts_node_named_child(argument, 0));
+      } else if (type_of(argument) != "string_literal") {
+        return false;
+      }
+    }
+    if (named.empty()) return false;
+    const std::string written = one_line(text(call));
+    Walk::add(SymbolKind::function, named, qualify(scope, written), written, body, ts_node_start_point(statement).row, parent, statement);
+    return true;
   }
 
   // A name only a macro would have: capitals, digits and underscores.

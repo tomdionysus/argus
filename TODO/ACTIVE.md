@@ -44,30 +44,28 @@ Next, in order:
    api.cpp:92 and test_recordings_api.cpp:134 resolved to LiveApi::handle).
    The use's own file's type is meant; failing that, all must agree.
    `Refs.AFieldIsReadFromItsOwnFilesType`. Benchmark unchanged, 0 wrong.
-   Open, new, under (b):
-   - `auto x = std::make_unique<T>(...)` and `make_shared<T>` type x as
-     the smart pointer of T (tomcully.com redis_store_test.cpp:114, Dannan
-     net_client_test.cpp:3135).
-   - `auto& h = c ? b : a;` takes the arms' type when both agree (Dannan
-     :453).
-   - `Node a(io, on_still_time(time)), b(io);`: a declarator whose
-     arguments hold a call, or the first of several, is not taken as a
-     local (Dannan :3369, :3385).
-     The same, Macha on 0.1.10: `LiveChannelsApi off(nullptr,
-     rig.collator, [] { return int64_t{0}; }, rig.time, "node", "e");`
-     (test_live_channels_api.cpp:487) leaves `off.handle` at :491 by name.
-   - Constructor calls from initialiser lists: `node_(config, ...)` for a
-     member of the class's type, and `NodeRuntime(...)` for a base, are
-     not callers of the constructor (Macha, 0.1.10: `refs
-     NodeRuntime::NodeRuntime --kind callers` finds none of
-     src/service/service.cpp:60 and tests/test_support.hpp:488).
-     Built on develop (450 tests): an initialiser's name is a call; a
-     call that reaches a class is a call of its constructor (`: N::T(x)`,
-     `N::T(x)`); a field declared as the class by value has its
-     initialisers in its type's constructors counted. On Macha's tree
-     both sites are found and nothing else. Not yet: `T t(x);`
-     declarations and `make_unique<T>(x)`, the next (b) items.
+   The (b) items, all built on develop (452 tests), each checked on the
+   reporter's tree with the built binary:
+   - `auto x = std::make_unique<T>(...)`, `make_shared<T>` and kin type x
+     as the smart pointer (tomcully.com redis_store_test.cpp:115 resolves).
+   - `auto& h = c ? b : a;` takes the arms' chain when both agree (Dannan
+     net_client_test.cpp:426, :427 resolve).
+   - Declarators with call or lambda arguments, or several: the walker
+     already typed them. Macha's `off.handle` (test_live_channels_api.cpp
+     :491) failed because `MACHA_FAST_TEST("suite", name) { }` was no
+     definition at all: tree-sitter reads a call and a bare block, so the
+     block's locals were never tracked and its tests were missing from
+     map. Such a call with its block is now one definition, named by its
+     last plain argument or its string; :491 resolves and the tests are
+     in the map.
+   - Constructor calls from member and base initialisers (Macha
+     service.cpp:60, test_support.hpp:488): an initialiser's name is a
+     call, a call reaching a class is a call of its constructor, and a
+     field held by value has its initialisers counted. Both found,
+     nothing else. Not done: `T t(x);` declarations as constructor calls.
    Open, small:
+   - grep or refs with a `path` that matches no file at all: say "no file
+     matches <path>" rather than "no matches" (Ilmarinen, 2026-12-31).
    - refs' "3 more matched by name only" over 2 entries listed, one prism
      line holding two (tomcully.com; prism is 34).
    - brief's "one of 3 overloads: ..., and 4 more" counts declarations

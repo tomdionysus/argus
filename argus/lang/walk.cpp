@@ -217,8 +217,15 @@ std::string Walk::chain(TSNode node, std::int32_t enclosing, std::size_t depth) 
   } else if (!_grammar.self.empty() && kind == _grammar.self) {
     out = text(node);
   } else if (!_grammar.call.parent.empty() && kind == _grammar.call.parent) {
-    out = chain(field(node, _grammar.call.field), enclosing, depth + 1);
-    if (!out.empty()) out += "()";
+    if (std::string made = _grammar.made != nullptr ? _grammar.made(node, _source) : std::string(); !made.empty()) {
+      out = "@" + made;
+    } else {
+      out = chain(field(node, _grammar.call.field), enclosing, depth + 1);
+      if (!out.empty()) out += "()";
+    }
+  } else if (!_grammar.conditional.empty() && kind == _grammar.conditional) {
+    out = chain(field(node, "consequence"), enclosing, depth + 1);
+    if (out != chain(field(node, "alternative"), enclosing, depth + 1)) out.clear();
   } else if (!_grammar.subscript.parent.empty() && kind == _grammar.subscript.parent) {
     out = chain(field(node, _grammar.subscript.field), enclosing, depth + 1);
     if (!out.empty()) out += "[]";

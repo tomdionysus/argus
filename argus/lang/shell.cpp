@@ -31,7 +31,7 @@ bool shell_doc(std::string_view type, std::string_view text) { return type == "c
 
 constexpr Climb kShellClimbs[] = {{"command_name", nullptr, false}, {"command", "name", true}};
 
-const Grammar kShell{"", shell_identifier, shell_doc, kShellClimbs, {}, "", "", nullptr, nullptr, {}, {}, {}};
+const Grammar kShell{"", shell_identifier, shell_doc, kShellClimbs, {}, "", "", nullptr, nullptr, {}, {}, {}, nullptr, {}};
 
 class Shell : public Walk {
  public:

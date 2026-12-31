@@ -99,6 +99,11 @@ struct Grammar {
   // Where a receiver chain is followed (a grammar with `reach`), how a receiver is called and subscripted.
   Applied call;
   Applied subscript;
+  // The type a call makes, as a declaration would write it (`std::make_unique<T>(x)` makes a
+  // `std::unique_ptr<T>`); empty for any other call. Null where the grammar knows none.
+  std::string (*made)(TSNode call, std::string_view source);
+  // The node of a conditional, `c ? a : b`, whose arms are one receiver when they chain alike.
+  std::string_view conditional;
 };
 
 class Walk {

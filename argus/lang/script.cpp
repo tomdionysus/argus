@@ -73,7 +73,8 @@ void script_declared(TSNode node, std::string_view source, std::vector<Local>& o
   }
 }
 
-const Grammar kScript{".", script_identifier, script_doc, kScriptClimbs, kScriptAccesses, "this", "identifier", script_declared, nullptr, {}, {}, {}};
+const Grammar kScript{".", script_identifier, script_doc, kScriptClimbs, kScriptAccesses, "this", "identifier", script_declared, nullptr, {}, {},
+                      {},  nullptr,           {}};
 
 bool is_function_value(std::string_view type) {
   return type == "arrow_function" || type == "function_expression" || type == "function" || type == "generator_function";

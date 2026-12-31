@@ -312,6 +312,33 @@ std::string written_lines(const core::Structure& structure) {
   return out;
 }
 
+// A test macro whose first argument is a string is no function to tree-sitter, which reads a call
+// and then a block (Macha's MACHA_FAST_TEST("suite", name), doctest's TEST_CASE("name")). It is
+// one definition all the same, named by its last plain argument, or else its string; its locals
+// type the uses in it.
+TEST(Lang, AMacroMadeDefinitionWithAStringIsOneDefinition) {
+  Parser parser;
+  const core::Structure structure = parser.parse(Language::cpp,
+                                                 "namespace t {\n"                                       // 1
+                                                 "MACHA_FAST_TEST(\"live_api\", test_answers_once) {\n"  // 2
+                                                 "  Api off(nullptr, [] { return 0; });\n"               // 3
+                                                 "  off.handle(1);\n"                                    // 4
+                                                 "}\n"                                                   // 5
+                                                 "TEST_CASE(\"opens once\") { run(); }\n"                // 6
+                                                 "void after() {}\n"                                     // 7
+                                                 "}\n");                                                 // 8
+  const std::string out = outline(structure);
+  EXPECT_NE(out.find("function t::MACHA_FAST_TEST(\"live_api\", test_answers_once) 2-5 in t | MACHA_FAST_TEST(\"live_api\", test_answers_once)\n"),
+            std::string::npos)
+      << out;
+  EXPECT_NE(out.find("function t::TEST_CASE(\"opens once\") 6-6 in t | TEST_CASE(\"opens once\")\n"), std::string::npos) << out;
+  EXPECT_NE(out.find("function t::after 7-7 in t"), std::string::npos) << out;
+  ASSERT_EQ(structure.symbols.size(), 4u) << out;
+  EXPECT_EQ(structure.symbols[1].name, "test_answers_once");
+  EXPECT_EQ(structure.symbols[2].name, "opens once");
+  EXPECT_NE(written_lines(structure).find("handle 4 typed Api\n"), std::string::npos) << written_lines(structure);
+}
+
 // A use says how its name was written, so that a query can tell `log.count()` on a SessionLog from
 // `set.count(x)`: bare; a local or parameter of the definition it is in; through a qualifier;
 // through a receiver, by the type the access reaches when the receiver is a local or parameter
@@ -393,6 +420,40 @@ TEST(Lang, AVariableBuiltFromNamesIsALocal) {
                                                  "  named.restore(3);\n"                // 7
                                                  "}\n");                                // 8
   expect_lines(written_lines(structure), {"restore 3 typed game::Felled", "restore 5 member none", "restore 7 member named"}, {});
+}
+
+// A local is typed by what makes it: the smart pointer make_unique<T> and make_shared<T> return,
+// the arms of a conditional when they agree, and a declarator whatever its arguments hold, the
+// first of several among them (tomcully.com, Dannan, Macha).
+TEST(Lang, ALocalIsTypedByWhatMakesIt) {
+  Parser parser;
+  const core::Structure structure = parser.parse(Language::cpp,
+                                                 "void f(Io io, bool c, Rig rig) {\n"                                                         // 1
+                                                 "  auto p = std::make_unique<game::Felled>(io);\n"                                           // 2
+                                                 "  p->restore(1);\n"                                                                         // 3
+                                                 "  auto s = std::make_shared<Felled>();\n"                                                   // 4
+                                                 "  s->restore(2);\n"                                                                         // 5
+                                                 "  Node a(io, on_still(rig.time)), b(io);\n"                                                 // 6
+                                                 "  a.restore(3);\n"                                                                          // 7
+                                                 "  b.restore(4);\n"                                                                          // 8
+                                                 "  auto& h = c ? b : a;\n"                                                                   // 9
+                                                 "  h.restore(5);\n"                                                                          // 10
+                                                 "  Api off(nullptr, rig.collator, [] { return int64_t{0}; }, rig.time, \"node\", \"e\");\n"  // 11
+                                                 "  off.handle(6);\n"                                                                         // 12
+                                                 "  auto& m = c ? a : rig;\n"                                                                 // 13
+                                                 "  m.restore(7);\n"                                                                          // 14
+                                                 "}\n");                                                                                      // 15
+  std::vector<std::string> lines;
+  const std::string all = written_lines(structure);
+  for (std::size_t at = 0, end; at < all.size(); at = end + 1) {
+    end = all.find('\n', at);
+    lines.emplace_back(all.substr(at, end - at));
+  }
+  for (const std::string wanted : {"restore 3 typed game::Felled", "restore 5 typed Felled", "restore 7 typed Node", "restore 8 typed Node",
+                                   "restore 10 typed Node", "handle 12 typed Api"}) {
+    EXPECT_NE(std::find(lines.begin(), lines.end(), wanted), lines.end()) << wanted << " in\n" << all;
+  }
+  for (const std::string& line : lines) EXPECT_FALSE(line.starts_with("restore 14 typed")) << line;
 }
 
 // The type of an element, as written: a container's first template argument, what a pointer
