@@ -114,13 +114,13 @@ TEST(Refs, ListsCallees) {
 // `_context.readiness()` on a `dannan::Context&`).
 TEST(Refs, ACalleeThroughAnUnindexedBaseIsMarked) {
   World w;
-  w.files.put(kRoot + "/test/checked.h", "class Checked final : public ext::Context {\n public:\n  int readiness() override;\n};\n");
+  w.files.put(kRoot + "/net/checked.h", "class Checked final : public ext::Context {\n public:\n  int readiness() override;\n};\n");
   w.files.put(kRoot + "/node.cpp", "class Node {\n  ext::Context& _context;\n  int health() { return _context.readiness(); }\n};\n");
   const auto out = w.run({.target = "health", .kind = RefsKind::callees});
   ASSERT_TRUE(out.ok) << out.error;
   EXPECT_EQ(out.text,
             "1 name called by Node::health  (node.cpp:3)\n"
-            "  readiness  3  through a base: test/checked.h:3  Checked::readiness\n");
+            "  readiness  3  through a base: net/checked.h:3  Checked::readiness\n");
 }
 
 // A line holding more than one use says how many, so that the heading's count adds up from the
@@ -148,6 +148,19 @@ TEST(Refs, MatchesComeFromTheSameLanguageOnly) {
   ASSERT_TRUE(out.ok) << out.error;
   EXPECT_EQ(out.text.find("web/view.ts"), std::string::npos) << out.text;
   EXPECT_NE(out.text.find("net/pool.cpp"), std::string::npos) << "a C++ call by name still counts: " << out.text;
+}
+
+// A definition only the tests hold is never reached from the project's own code (the LDC's
+// ruling on (c)): production code does not call into its tests, however the names agree.
+TEST(Refs, ProductionCodeNeverReachesIntoTheTests) {
+  World w;
+  w.files.put(kRoot + "/test/rig.h", "struct Rig {\n  void settle();\n};\n");
+  w.files.put(kRoot + "/net/loop.cpp", "void spin() { make().settle(); }\n");
+  w.files.put(kRoot + "/test/loop_test.cpp", "void check() { make().settle(); }\n");
+  const auto out = w.run({.target = "Rig::settle", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.find("net/loop.cpp"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("test/loop_test.cpp"), std::string::npos) << "a test's call by name still counts: " << out.text;
 }
 
 // Every reference, calls or not, narrowed by path; an edit is seen, its old copy not.

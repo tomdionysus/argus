@@ -12,6 +12,7 @@
 #include <optional>
 #include <set>
 
+#include "argus/core/classify.h"
 #include "argus/lang/types.h"
 #include "argus/query/grep.h"
 #include "argus/query/refs.h"
@@ -844,6 +845,10 @@ Sure Resolver::judge(const Use& use, Candidates& set, std::size_t which) {
   if (c.own != nullptr && c.own != use.file) return Sure::ruled_out;
   // A name reaches definitions in its own language family only (the LDC's ruling on (c)).
   if (std::none_of(c.definitions.begin(), c.definitions.end(), [&](const Definition& d) { return one_family(d.file->record.language, language); }))
+    return Sure::ruled_out;
+  // Production code never calls into its tests: a definition only the tests hold is theirs.
+  if (core::origin(use.file->record.path) != core::Origin::test &&
+      std::all_of(c.definitions.begin(), c.definitions.end(), [](const Definition& d) { return core::origin(d.file->record.path) == core::Origin::test; }))
     return Sure::ruled_out;
   // A CMake target's name is the whole build's: a CMake file's use of it is its, unless the build
   // has more than one target of the name.
