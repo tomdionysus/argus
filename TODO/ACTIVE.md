@@ -2,50 +2,69 @@
 
 ## Resume here
 
-The design is in `TODO/2026-12-29-design.md`. Tom asked for autonomous
-development towards an installable release (2026-12-29) and confirmed the
-iteration cycle (Decisions); questions go to him interactively.
+**Argus is becoming a harness for knowledge plugins, with probabilistic
+results (Tom, 2026-12-31).** The design and the refactor plan are in
+`TODO/2026-12-31-plugin-harness.md`: read it first. It holds Tom's twelve
+rulings, the phases, where each piece of the 0.2.0 work goes, and the
+questions for the sessions. `TODO/2026-12-29-design.md` describes the code
+as it is today.
 
 State (2026-12-31):
-- 0.1.10 is tagged (f8fba94, 422 tests) and installed. Its benchmark,
+- Tom's word is "Plan only": the plan is written and committed. No fix,
+  no release and no phase has started.
+- 0.1.10 is tagged (f8fba94, 422 tests) and installed. Benchmark,
   bench/results/0.1.10.md: 23 lookups, 16 right, 3 partial, 4 missed, 0
-  wrong; 22 processes at most on the install, 11 after.
-- Tom approved 0.2.0 ("One 0.2.0", relayed by the LDC): the root design
-  below with the allow-list condition, plus everything else planned. Its
-  tag is Tom's yes for the minor.
-- On develop toward 0.2.0, 464 tests, all pushed: (c) has begun with the
-  same-language, production-into-tests, callables and folding rules (item
-  3 of the backlog); the root
-  argument with `allow:` and `trees:`, the (b) items, the small items and
-  the bounded upgrade checks. The record is COMPLETED.md, "0.2.0 (on
-  develop, not tagged)".
-- Who waits: nobody. Open questions: none.
+  wrong.
+- `develop` holds the 0.2.0 work built before the freeze, 464 tests, all
+  pushed (COMPLETED.md, "0.2.0 (on develop, not tagged)"). 0.2.0 is now
+  the first harness release and that work ships in it.
+- In the working tree, not committed, not built or run since it was
+  written: the "outside the index: <type>" change (`Sure::outside` in
+  `query/resolve.*`, `refs.cpp`, `brief.cpp`, and three tests in
+  `refs_test.cpp` and `brief_test.cpp`, two seen red before the code).
+  Phase 0 parks it on `feature/outside-index`; its substance returns as
+  an evidence class in phase 3.
 
-Next, in order:
-1. (c), the name-only rules (the backlog, item 3 below), with Dannan's
-   case: a member of a type outside the index (`context.stop()`, an
-   io_context) is "left out", not "by name only".
-2. (d), ranking (item 4 below).
-3. `T t(x);` declarations as constructor calls (Macha's follow-on to the
-   initialiser calls; not done).
-4. The tag, 0.2.0: the suite and a clean-clone build; the version in
-   CMakeLists, the README status and core_test; a COMPLETED heading; tag
-   on main, push, install from the clean clone. Then:
-   - the benchmark, with a lookup on a root other than the session's (a
-     root key in bench/run.py and cases.json) and the process watch:
-     servers before and after, and the peak, now that the checks are
-     bounded;
-   - release notes with the lines Tom would add to
-     `~/.config/argus/config.yaml` (`allow: [/Users/tom/devroot,
-     /Users/tom/.claude]` and `trees:`); Argus does not write the file;
-   - one line to the LDC (version, tests, servers before and after, open
-     (a) cases);
-   - retest notes to each reporter: Macha (initialiser constructor calls,
-     MACHA_FAST_TEST blocks, `off.handle` at :491, brief's callers
-     head), Dannan (conditional locals), tomcully.com (make_unique locals,
-     a line's count of uses), Ilmarinen (paths matching no file, the root
-     argument), Dagda (-A and -B), Tir ML (overloads named once), Forest
-     Quest (brief's callers head).
+Next, in order, each on Tom's word:
+1. Send the questions to the sessions (the plan's last section) and
+   tabulate the answers in `TODO/2026-12-31-session-answers.md`. Through
+   the LDC, Tom put the round in this session's hands, all open sessions,
+   "the largest possible breadth of use case"; his direct word here is
+   still "Plan only", so it waits on his yes.
+2. Phase 0: park the uncommitted work; fix Tenkai's wrong answer and
+   release it alone as 0.1.11 from `main`; tell the sessions what 0.2.0
+   now is; put `CLAUDE.md`'s changed rules to Tom.
+3. Phase 1: the specification on paper, from the sessions' answers. Tom
+   reviews it before any engine code moves.
+
+Open questions (the plan's "Open"): the changed order of the refactor
+(the `legacy` lump, no restating in place); `argus_tests` as one binary;
+the name and form of the repository's file.
+
+Who waits on what:
+- Tenkai, rank (a), in the installed 0.1.10: `brief Scene
+  path=["lib/Scene.ts"]` says "used in: 2 references; 125 references to
+  other `Scene`s left out" and "tests: none", while 21 files import
+  lib/Scene.ts (spec/Scene_spec.ts:3 among them). With path choosing a TS
+  definition, importers' uses must be credited to it; the same class as
+  Nightcap 63. Not yet looked at, not yet answered. Phase 0.
+- Anghammarad: `find Changed kind=struct` and grep with path
+  build/wt-conform/** found nothing, the worktree being under an ignored
+  build/. The root argument answers it (`root=build/wt-conform`) once
+  0.2.0 is installed. Not yet answered.
+- The LDC: offered the list of open sessions, relays and nudges for the
+  round; has had no reply yet. It also holds the 0.1.6 report and the
+  upgrade-burst figures.
+- Every reporter waits on its retest with 0.2.0 (the list under the
+  backlog). Lugh's macro retest waits on Lugh opening.
+- Tom: see "Waiting on Tom".
+
+## Backlog (from before the direction change)
+
+Each item goes to the plugin or the part of the harness that will own it;
+the plan's "The 0.2.0 work, by owner" says which. The cases are kept here
+as the source of the new suites.
+
 
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
@@ -88,44 +107,7 @@ few tokens; today `-l` is refused. Small.
 `decltype`, `typeid`) is listed among brief's callees as "not defined in
 the index". They are not calls: leave them out. Small, may ride along.
 
-The 0.2.0 design, approved by Tom (2026-12-31):
-- `root` (a path) on map, find, show, brief, refs and grep; `--root <path>`
-  on each CLI verb. Absolute, or relative to the server's directory; it
-  goes to the top of its git work tree (a worktree's own `.git` file
-  counts), or stays the directory when there is none, as the session's
-  root does now. A missing path, or a file, is an error that says so.
-- Every root, by path or by name, must fall inside a prefix of `allow:`
-  in config.yaml, symlinks resolved first; one outside is refused with an
-  error naming the list (the LDC's condition: the sessions' filesystem
-  boundary, on this Mac /Users/tom/devroot and /Users/tom/.claude). With
-  no `allow:`, only roots inside the session's own root (its worktrees)
-  are taken. The config file is Tom's to write.
-- The answer's paths are relative to that root. Its first line names the
-  root and HEAD only when they differ from the session's (Decisions).
-- The session's root keeps its warmup. Another root is refreshed on its
-  call, as the CLI does: a cold index is 0.3 to 2 s on the benchmark's
-  trees. The same store, under its own hash, with the same writer lock,
-  so two sessions never build one root twice. The server keeps at most
-  four other roots' snapshots open, the least recently used folded
-  first. No new process and no daemon.
-- The call log and the session log record each call's root.
-- Then the configured trees: `trees:` in config.yaml, names to paths
-  (on a build machine's own config, `dannan-include:
-  /usr/include/dannan`; on this Mac a tree under devroot), so `root` may be a name. A
-  tree that is not a git work tree is indexed as a directory (every file
-  under it, less the exclusions). A tree is searched only when asked
-  for: one root per answer.
-- One release, 0.2.0. Closes theme (e) in
-  part, 53, the worktree half of 54, and Macha's gap report.
-
-The backlog by theme, from before 0.1.7 (item 1 is now built, see
-"Resume here"):
-1. The root argument on every tool and verb (Tom: "Both"; then a
-   configured list of extra trees). It is a minor version (0.2.0), so it
-   goes to Tom first through the LDC as a few lines of design with the
-   version number. It ships with the root and HEAD on answers only when
-   they differ (Decisions). It closes theme (e) in part, 53 and Macha's
-   gap report.
+The backlog by theme (item 1, the root argument, is built):
 2. Call resolution (b): shared_ptr and unique_ptr, auto and self,
    returned references (Dannan's `gate_of(x).close()` and `end_waits`,
    node.cpp 1653 and 1663), member chains, typed TS fields, parameters and
@@ -249,7 +231,7 @@ refresh line says "tracked and untracked, not ignored"; `readOnlyHint`;
 `statusline` with no JSON says what it reads; `.yaml.example` by its
 inner suffix; brief of a path points to map.
 
-Who waits on what:
+Retests owed with 0.2.0, as they stood before the freeze:
 - The LDC has the 0.1.6 report; it waits on the benchmark, then the
   root-argument design.
 - Tenkai retests 68 and 69 with 0.1.7; Dannan retests 71 and grep
@@ -265,9 +247,8 @@ Who waits on what:
   with await_shards.h at 300 as the test; 67: find --about lists a bare
   file line between symbol hits; check that it is a path hit and label it.
 - Lugh's macro retest waits on Lugh opening, through the LDC.
-- Tom: Q1 and Q5 (below) are still open, their recommendations standing.
 
-## Improvement plan after 0.1.0 (2026-12-30; nothing started; the order is Tom's, given 2026-12-30)
+## Improvement plan after 0.1.0 (2026-12-30; carried: I1 is the benchmark, built; the rest go by owner in the plugin plan)
 
 The second trial ran the first trial's 25 queries on the build with
 concept search and the project tier (306 tests), each beside the `rg`,
@@ -460,6 +441,30 @@ Questions for Tom, each with a recommendation:
 - Argus reads. It writes nothing into a repository it indexes.
 
 ## Decisions
+
+- 2026-12-31, Tom, direct: Argus becomes a generic harness; every index
+  engine and knowledge system is a plugin behind a specified, versioned
+  interface; results are probabilistic (plugin, result, context,
+  probability, links). Why, in his words: "to allow the agent to make
+  decisions about the code knowledge result intelligently, not to pretend
+  that we can put a complex graph entirely behind a black box interface."
+  His twelve rulings are in `2026-12-31-plugin-harness.md`, "Rulings",
+  with his words where he gave them. Those that change a standing rule:
+  - "one standalone binary" gives way to a harness plus libraries: the
+    binary holds no engine and an installation is a directory;
+  - "no factories": "The rule is intended to prevent IoC academic
+    silliness with 16 factories to use a simple 6 line function of 50
+    line class. Loading a plugin through a factory is acceptable.";
+  - "a test is never deleted" gives way, for the engines, to a fresh
+    suite per plugin from the specification, old tests retired with a
+    list Tom signs off;
+  - 0.2.0 is the first harness release, with the built 0.2.0 work in it
+    ("Fold in the relevant 0.2.0 work to this plan"); later numbers are
+    not decided;
+  - a repository's file may turn installed plugins off or pass them
+    settings, never load one;
+  - the agents' agreement is rewritten from what the sessions say they
+    need, asked before the specification is written.
 
 - 2026-12-31, "only callables for a call" (the LDC's ruling, (c)), mine
   in its detail: a field of a type Argus cannot see into (an alias, a
@@ -976,14 +981,19 @@ Mine, within the plan (2026-12-29):
 
 ## Waiting on Tom
 
-- Q1 and Q5 of the improvement plan.
+- The yes to send the questions to the sessions, then to start phase 0.
+- The plan's "Open": the changed order of the refactor, `argus_tests` as
+  one binary, the repository's file.
+- Q1 and Q5 of the improvement plan (they go with the structure plugins
+  and the harness's server instructions).
 - Removing `~/.cache/codescan/` (the old index) and basemind's
   `~/.cache/basemind`, `~/.local/share/basemind`: outside the boundary.
 
 ## Work
 
-Each step ends with its tests passing and is usable from the command line.
-The order is Tom's of 2026-12-30; the numbers are the design's.
+The steps of the first design, as they stood at the direction change; the
+order of work is now the plugin plan's phases. Each step ended with its
+tests passing and usable from the command line.
 
 1. Skeleton: done (`COMPLETED.md`).
 2. File set and store: done (`COMPLETED.md`).

@@ -5,7 +5,9 @@ counts.
 
 ## 0.2.0 (on develop, not tagged): roots, (b), small items, bounded upgrade checks (2026-12-31)
 
-459 of 459 on develop; the tag follows (c) and (d).
+464 of 464 on develop. Not released on its own: on 2026-12-31 Tom froze
+the old line and made 0.2.0 the first release of the plugin harness
+(`2026-12-31-plugin-harness.md`); this work ships in it.
 
 - The root argument on every tool and verb, `allow:` and `trees:` in the
   config (447 tests; Config 2, ResolveRoot 9, ReadHead 5, Roots 5,
@@ -37,6 +39,48 @@ counts.
   misses the lock in two seconds is tried again after the next answer.
   `Upgrade.ServersCheckOneAtATime`, `TheVersionIsAskedOnceForAllServers`,
   `AHolderThatDiesHoldsNothing`.
+- (c), the name-only rules built before the freeze:
+  - a name matches definitions in its own language family only (460;
+    `Refs.MatchesComeFromTheSameLanguageOnly`; Forest Quest 59 checked by
+    hand);
+  - production code is never matched to a definition only the tests hold
+    (461; `Refs.ProductionCodeNeverReachesIntoTheTests`; case 49's fixture
+    moved from test/ to net/);
+  - a call by name only matches what may be called (462;
+    `Refs.ACallByNameMatchesOnlyWhatCanBeCalled`);
+  - two or more callees not defined in the index fold to one closing line
+    in refs and brief (464; `CalleesNotInTheIndexAreFoldedToOneLine`).
+
+The root design as approved and built:
+
+- `root` (a path) on map, find, show, brief, refs and grep; `--root <path>`
+  on each CLI verb. Absolute, or relative to the server's directory; it
+  goes to the top of its git work tree (a worktree's own `.git` file
+  counts), or stays the directory when there is none, as the session's
+  root does now. A missing path, or a file, is an error that says so.
+- Every root, by path or by name, must fall inside a prefix of `allow:`
+  in config.yaml, symlinks resolved first; one outside is refused with an
+  error naming the list (the LDC's condition: the sessions' filesystem
+  boundary, on this Mac /Users/tom/devroot and /Users/tom/.claude). With
+  no `allow:`, only roots inside the session's own root (its worktrees)
+  are taken. The config file is Tom's to write.
+- The answer's paths are relative to that root. Its first line names the
+  root and HEAD only when they differ from the session's (Decisions).
+- The session's root keeps its warmup. Another root is refreshed on its
+  call, as the CLI does: a cold index is 0.3 to 2 s on the benchmark's
+  trees. The same store, under its own hash, with the same writer lock,
+  so two sessions never build one root twice. The server keeps at most
+  four other roots' snapshots open, the least recently used folded
+  first. No new process and no daemon.
+- The call log and the session log record each call's root.
+- Then the configured trees: `trees:` in config.yaml, names to paths
+  (on a build machine's own config, `dannan-include:
+  /usr/include/dannan`; on this Mac a tree under devroot), so `root` may be a name. A
+  tree that is not a git work tree is indexed as a directory (every file
+  under it, less the exclusions). A tree is searched only when asked
+  for: one root per answer.
+- One release, 0.2.0. Closes theme (e) in
+  part, 53, the worktree half of 54, and Macha's gap report.
 
 ## 0.1.10: a field's type from its own file's type (2026-12-31)
 
