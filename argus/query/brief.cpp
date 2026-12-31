@@ -273,9 +273,11 @@ BriefOutcome brief(port::Files& files, const std::string& root, const store::Sna
     if (!file.lines[0].empty()) uses.rows.push_back(row_of(resolver, path, file));
   }
 
+  // Said when the tests have uses, so that the count is not read against refs', which has them.
+  const bool tested = tests.counts[0] + tests.counts[1] + tests.counts[2] > 0;
+  const char* title = tested ? (calls ? "callers outside the tests: " : "used outside the tests: ") : (calls ? "callers: " : "used in: ");
   std::vector<Section> sections;
-  sections.push_back(
-      {std::string(calls ? "callers: " : "used in: ") + counted(outside, calls, judged.left_out, name, set.all.size() > 1), std::move(outside.rows), kAskRefs});
+  sections.push_back({title + counted(outside, calls, judged.left_out, name, set.all.size() > 1), std::move(outside.rows), kAskRefs});
 
   if (calls) {
     // Merged overloads each keep their own calls, under their own place; otherwise one section.

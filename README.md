@@ -247,7 +247,7 @@ net::Session::open  method  net/session.cpp:3-6, net/session.h:7
   bool open(const char* peer)
   // Opens the session to `peer`.
   // False if it is already open.
-callers: 5 calls; 1 more matched by name only; 3 calls to other `open`s left out
+callers outside the tests: 5 calls; 1 more matched by name only; 3 calls to other `open`s left out
   io/copy.cpp  copy 7
   net/dialer.cpp  connect 4, 5; retry 8
 calls:
@@ -265,7 +265,9 @@ as `refs` judges them. Those resolved to the definition are listed, a file a
 line, under the definitions they stand in, with their line numbers; those
 through a base type or matched by name only are counted in the section's
 heading, and `refs callers` lists them. The calls in tests stand apart,
-under `tests`. `callers: none` and `tests: none` are said. A type, a field
+under `tests`; when there are any, the heading reads `callers outside the
+tests` (`used outside the tests`), so that its count is not taken for
+`refs`', which has them. `callers: none` and `tests: none` are said. A type, a field
 or a constant has `used in`, counting every use, in place of `callers` and
 `calls`, and a type has `implemented by`; a type and its own constructors
 are briefed as one. A member has `overrides` and `overridden in`, by the

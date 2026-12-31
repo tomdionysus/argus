@@ -121,7 +121,7 @@ TEST(Brief, BriefsAMethod) {
             "  bool open(const char* peer)\n"
             "  // Opens the session to `peer`.\n"
             "  // False if it is already open.\n"
-            "callers: 5 calls; 1 more matched by name only; 3 calls to other `open`s left out\n"
+            "callers outside the tests: 5 calls; 1 more matched by name only; 3 calls to other `open`s left out\n"
             "  io/copy.cpp  copy 7\n"
             "  net/dialer.cpp  connect 4, 5; retry 8\n"
             "calls:\n"
@@ -143,7 +143,7 @@ TEST(Brief, SaysWhatAMethodOverrides) {
   EXPECT_EQ(out.text,
             "net::Tcp::open  method  net/tcp.h:5\n"
             "  bool open(const char* peer)\n"
-            "callers: 1 call; 5 more through a base; 1 more matched by name only; 2 calls to other `open`s left out\n"
+            "callers outside the tests: 1 call; 5 more through a base; 1 more matched by name only; 2 calls to other `open`s left out\n"
             "  net/tcp.h  Tcp::again 6\n"
             "overrides:\n"
             "  net/session.cpp:3  net::Session::open\n"
@@ -241,7 +241,7 @@ TEST(Brief, BriefsATypeWithItsConstructors) {
   EXPECT_EQ(out.text,
             "net::Session  class  net/session.h:2-9\n"
             "  class Session\n"
-            "used in: 7 references\n"
+            "used outside the tests: 7 references\n"
             "  io/copy.cpp  copy 4\n"
             "  net/dialer.cpp  connect 3; retry 7, 9\n"
             "  net/session.cpp  Session::open 3; Session::check 7\n"
@@ -335,6 +335,19 @@ TEST(Brief, CutsALongComment) {
             "tests: none\n");
 }
 
+// When the tests use it, the head of the callers says they are left out of its count, so that it
+// is not read against refs' count, which has them (Forest Quest; Macha at 0.1.6).
+TEST(Brief, TheCallersSayTheyLeaveTheTestsOut) {
+  World w;
+  auto out = w.run({.name = "Session::open"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_NE(out.text.find("\ncallers outside the tests: 5 calls;"), std::string::npos) << out.text;
+  w.files.put(kRoot + "/test/session_test.cpp", "int nothing();\n");
+  out = w.run({.name = "Session::open"});
+  EXPECT_NE(out.text.find("\ncallers: 5 calls;"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("\ntests: none"), std::string::npos) << out.text;
+}
+
 // A definition with hundreds of callers still shows its tests: each section has its share of
 // the budget, the callers say how many they left out, and the whole stays within the budget.
 TEST(Brief, GivesEachSectionItsShare) {
@@ -346,7 +359,7 @@ TEST(Brief, GivesEachSectionItsShare) {
   const auto out = w.run({.name = "Session::open", .budget = 200});
   ASSERT_TRUE(out.ok) << out.error;
   EXPECT_LE(out.text.size(), 800u) << out.text;
-  const std::string heading = "callers: 205 calls; 1 more matched by name only; 3 calls to other `open`s left out\n";
+  const std::string heading = "callers outside the tests: 205 calls; 1 more matched by name only; 3 calls to other `open`s left out\n";
   const auto callers = out.text.find(heading);
   ASSERT_NE(callers, std::string::npos) << out.text;
   const auto note = out.text.find("  ... ", callers);
@@ -372,7 +385,7 @@ TEST(Brief, SaysWhenASectionShowsNothing) {
   }
   const auto out = w.run({.name = "Session::open", .budget = 50});
   ASSERT_TRUE(out.ok) << out.error;
-  EXPECT_NE(out.text.find("callers: 205 calls; 1 more matched by name only; 3 calls to other `open`s left out\n"
+  EXPECT_NE(out.text.find("callers outside the tests: 205 calls; 1 more matched by name only; 3 calls to other `open`s left out\n"
                           "  ... not shown; refs lists them all, or raise budget\n"),
             std::string::npos)
       << out.text;

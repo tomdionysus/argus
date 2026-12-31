@@ -29,11 +29,12 @@ State (2026-12-31):
   by hand against macha with a scratch config under build/roottry: by
   path, by tree name, refusals, the call log. Left: the benchmark lookup
   on another root (at the tag), then the rest of item 2.
-- Since then on develop, 455 tests: every (b) item of item 2 is built
+- Since then on develop, 456 tests: every (b) item of item 2 is built
   (constructor calls from initialisers, make_unique/make_shared and
-  conditional locals, test macros with a string as definitions), and four
+  conditional locals, test macros with a string as definitions), and five
   small items (paths matching no file, one-sided -A and -B, a line's
-  count of uses, overloads named once); see item 1's
+  count of uses, overloads named once, brief's callers outside the
+  tests); see item 1's
   list. Next: the rest of item 1's small items, then the bounded upgrade
   checks.
 - Who waits: nobody. The retests (item 1) are filed.
@@ -84,8 +85,9 @@ Next, in order:
    - Built (453 tests): grep `-A n` and `-B n` are one-sided, as grep's
      are, each in place of `-C` on its side (Dagda). The MCP tool keeps
      `context` alone.
-   - brief's callers and refs' counts disagree without saying brief leaves
-     tests out (Forest Quest; Macha said the same at 0.1.6).
+   - Built (456 tests): brief's head reads `callers outside the tests:`
+     when the tests have calls, so its count is not read against refs'
+     (Forest Quest; Macha at 0.1.6).
    - A grep or refs answer names neither the root it read nor its HEAD, so
      a line from the main checkout passes for a worktree's (Ilmarinen; the
      root argument, 0.2.0, closes the cause).
