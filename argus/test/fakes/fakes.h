@@ -73,8 +73,12 @@ class FakeProcess final : public port::Process {
   port::ProcessResult run(const std::vector<std::string>& argv, const std::string& directory, std::chrono::milliseconds, std::size_t) override {
     std::string key;
     for (const auto& a : argv) key += (key.empty() ? "" : " ") + a;
+    {
+      core::Lock lock(_mutex);
+      calls.push_back(directory + ": " + key);
+    }
+    if (while_running) while_running(key);
     core::Lock lock(_mutex);
-    calls.push_back(directory + ": " + key);
     const auto it = answers.find(key);
     if (it == answers.end()) return {};
     return it->second;
@@ -89,6 +93,9 @@ class FakeProcess final : public port::Process {
     answers[command] = port::ProcessResult{true, status, false, false, std::move(out), std::move(err)};
   }
 
+  // Called with the command line while the child "runs", outside the fake's lock, so that a test
+  // can do what other processes would meanwhile. Set it before the fake is shared between threads.
+  std::function<void(const std::string& command)> while_running;
   std::map<std::string, port::ProcessResult> answers;
   std::vector<std::string> calls;
   std::vector<std::vector<std::string>> replaced;

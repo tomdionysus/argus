@@ -769,7 +769,9 @@ int mcp_command(World& world, const std::vector<std::string_view>& args) {
   // The check of a new binary runs on a thread of its own, never the indexer's workers; it is
   // stopped before the Upgrade that posts to it goes.
   system::ThreadPool checks{1, 1};
-  mcp::Upgrade upgrade(world.files, world.process, checks, port::Logger(world.log, "mcp"), world.environment.executable().value_or(""), version, root);
+  const auto cache = index::locate(world.environment);
+  mcp::Upgrade upgrade(world.files, world.process, checks, port::Logger(world.log, "mcp"), world.environment.executable().value_or(""), version, root,
+                       cache ? cache->cache : std::string());
   mcp::Server server(
       mcp::tool_list(),
       [&](const std::string& name, const mcp::Json& arguments) {

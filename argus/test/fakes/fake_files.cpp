@@ -24,7 +24,15 @@ class Held final : public port::Mapped {
   std::shared_ptr<const std::string> _bytes;
 };
 
-class FakeLock final : public port::FileLock {};
+// Released when destroyed, as flock is when its holder closes the file or dies.
+class FakeLock final : public port::FileLock {
+ public:
+  explicit FakeLock(std::function<void()> release) : _release(std::move(release)) {}
+  ~FakeLock() override { _release(); }
+
+ private:
+  std::function<void()> _release;
+};
 
 }  // namespace
 
@@ -203,8 +211,12 @@ void FakeFiles::remove(const std::string& path) {
 std::unique_ptr<port::FileLock> FakeFiles::lock(const std::string& path, std::chrono::milliseconds) {
   if (before_lock) before_lock(path);
   core::Lock lock(_mutex);
-  if (_held.count(path) > 0) return nullptr;
-  return std::make_unique<FakeLock>();
+  if (_held.count(path) > 0 || _taken.count(path) > 0) return nullptr;
+  _taken.insert(path);
+  return std::make_unique<FakeLock>([this, path] {
+    core::Lock again(_mutex);
+    _taken.erase(path);
+  });
 }
 
 }  // namespace argus::test

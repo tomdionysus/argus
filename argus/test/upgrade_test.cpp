@@ -11,6 +11,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <chrono>
 #include <functional>
 #include <vector>
 
@@ -22,6 +24,8 @@ namespace {
 
 const std::string kBinary = "/home/u/.local/bin/argus";
 const std::string kRoot = "/work/tree";
+const std::string kCache = "/home/u/.cache/argus";
+const std::string kLock = kCache + "/upgrade.lock";
 const std::string kState = R"({"protocolVersion":"2025-03-26"})";
 
 // Holds posted tasks until the test runs them, as the server's own thread would later.
@@ -45,7 +49,9 @@ struct World {
   test::CaptureLog log;
 
   World() { files.put(kBinary, "argus 1.0.0 binary"); }
-  Upgrade make(port::Executor& background) { return Upgrade(files, process, background, port::Logger(log, "mcp"), kBinary, "1.0.0", kRoot); }
+  Upgrade make(port::Executor& background, const std::string& root = kRoot) {
+    return Upgrade(files, process, background, port::Logger(log, "mcp"), kBinary, "1.0.0", root, kCache);
+  }
   Upgrade make() { return make(inline_executor); }
   void install(const std::string& version) {
     files.put(kBinary, "argus " + version + " binary");
@@ -188,7 +194,7 @@ TEST(Upgrade, AResumedServerDoesNotMoveAgain) {
   Upgrade upgrade = w.make();  // constructed after the change, as the resumed process is
   upgrade.after_answer(true, kState);
   EXPECT_TRUE(w.process.calls.empty());
-  Upgrade blind(w.files, w.process, w.inline_executor, port::Logger(w.log, "mcp"), "", "1.0.0", kRoot);
+  Upgrade blind(w.files, w.process, w.inline_executor, port::Logger(w.log, "mcp"), "", "1.0.0", kRoot, kCache);
   w.install("1.0.3");
   blind.after_answer(true, kState);
   EXPECT_TRUE(w.process.calls.empty());
@@ -220,9 +226,92 @@ TEST(Upgrade, ABinaryThatFailedItsCheckMarksNoAnswer) {
 
 TEST(Upgrade, AServerThatNeverUpgradesMarksNoAnswer) {
   World w;
-  Upgrade upgrade(w.files, w.process, w.inline_executor, port::Logger(w.log, "mcp"), "", "1.0.0", kRoot);
+  Upgrade upgrade(w.files, w.process, w.inline_executor, port::Logger(w.log, "mcp"), "", "1.0.0", kRoot, kCache);
   w.install("1.0.1");
   EXPECT_EQ(upgrade.stale_note(), "");
+}
+
+// The checks are bounded across servers (the LDC, 0.1.10: ten servers made 22 processes on one
+// install): each runs its children under one lock in the cache directory, so however many
+// servers see a new binary, at most one of their children runs at a time.
+TEST(Upgrade, ServersCheckOneAtATime) {
+  World w;
+  HeldExecutor a_thread, b_thread, c_thread;
+  Upgrade a = w.make(a_thread, "/work/a");
+  Upgrade b = w.make(b_thread, "/work/b");
+  Upgrade c = w.make(c_thread, "/work/c");
+  w.install("1.0.1");
+  a.after_answer(true, kState);
+  b.after_answer(true, kState);
+  c.after_answer(true, kState);
+  std::size_t running = 0, most = 0;
+  bool once = false;
+  w.process.while_running = [&](const std::string&) {
+    most = std::max(most, ++running);
+    if (!once) {
+      once = true;  // while a's first child runs, b and c check
+      b_thread.run_held();
+      c_thread.run_held();
+    }
+    --running;
+  };
+  a_thread.run_held();
+  EXPECT_EQ(most, 1u);
+  EXPECT_EQ(w.process.calls, (std::vector<std::string>{"/work/a: " + kBinary + " --version", "/work/a: " + kBinary + " index --background"}))
+      << "b and c found the lock held and started nothing";
+  // They try again after their next answer, one after the other.
+  w.process.while_running = nullptr;
+  b.after_answer(true, kState);
+  c.after_answer(true, kState);
+  b_thread.run_held();
+  c_thread.run_held();
+  a.after_answer(true, kState);
+  b.after_answer(true, kState);
+  c.after_answer(true, kState);
+  EXPECT_EQ(w.process.replaced.size(), 3u) << "each moved on in the end";
+}
+
+// The version a binary prints is kept in the cache directory by the binary's identity, so only
+// the first server to see it asks; each root is still indexed, by its own server.
+TEST(Upgrade, TheVersionIsAskedOnceForAllServers) {
+  World w;
+  Upgrade a = w.make(w.inline_executor, "/work/a");
+  Upgrade b = w.make(w.inline_executor, "/work/b");
+  w.install("1.0.1");
+  a.after_answer(false, kState);
+  b.after_answer(false, kState);
+  EXPECT_EQ(w.process.calls, (std::vector<std::string>{"/work/a: " + kBinary + " --version", "/work/a: " + kBinary + " index --background",
+                                                       "/work/b: " + kBinary + " index --background"}));
+  b.after_answer(true, kState);
+  ASSERT_EQ(w.process.replaced.size(), 1u);
+  // Another install changes the identity, and the version is asked again.
+  w.install("1.0.2");
+  Upgrade c = w.make(w.inline_executor, "/work/c");
+  w.install("1.0.3");
+  c.after_answer(false, kState);
+  EXPECT_EQ(w.process.calls.back(), "/work/c: " + kBinary + " index --background");
+  EXPECT_EQ(w.process.calls[w.process.calls.size() - 2], "/work/c: " + kBinary + " --version");
+}
+
+// A server that dies while it holds the lock holds it no longer (flock, never a lockfile's
+// existence): the next server goes on.
+TEST(Upgrade, AHolderThatDiesHoldsNothing) {
+  World w;
+  HeldExecutor background;
+  Upgrade upgrade = w.make(background);
+  w.install("1.0.1");
+  auto holder = w.files.lock(kLock, std::chrono::milliseconds(0));
+  ASSERT_NE(holder, nullptr);
+  upgrade.after_answer(true, kState);
+  background.run_held();
+  EXPECT_TRUE(w.process.calls.empty()) << "another server holds the lock";
+  EXPECT_TRUE(w.process.replaced.empty());
+  holder.reset();  // it dies
+  upgrade.after_answer(true, kState);
+  background.run_held();
+  EXPECT_EQ(w.process.calls.size(), 2u);
+  upgrade.after_answer(true, kState);
+  EXPECT_EQ(w.process.replaced.size(), 1u);
 }
 
 }  // namespace

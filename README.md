@@ -123,7 +123,9 @@ running notices this within a second, between requests or after its next
 answer, and checks the new binary: it
 must run, print its version, and differ from the running version. The new
 binary then brings the index up to date, at a lower priority than the
-sessions (`argus index --background`). However many servers move at once,
+sessions (`argus index --background`). The servers check one at a time,
+under a lock in the cache directory, and the first to ask the new binary
+its version keeps the answer there for the rest. However many servers move at once,
 a large build of one root is parsed once: the first holds the store's build
 lock, and the others wait for it and find the work done ("0 indexed (809 by
 another process meanwhile)"). At the next quiet moment (every answer

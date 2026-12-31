@@ -8,6 +8,7 @@
 #include "argus/mcp/upgrade.h"
 
 #include <exception>
+#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -17,6 +18,7 @@ namespace {
 
 constexpr std::size_t kMaxVersionOutput = 256;
 constexpr std::size_t kMaxIndexOutput = 64 * 1024;
+constexpr std::size_t kMaxKept = 256;
 
 // "argus x.y.z" and a newline, as --version prints it; nothing else is a version.
 std::string version_in(std::string_view out) {
@@ -40,14 +42,15 @@ std::string why(const port::ProcessResult& result) {
 }  // namespace
 
 Upgrade::Upgrade(port::Files& files, port::Process& process, port::Executor& background, port::Logger log, std::string executable, std::string version,
-                 std::string root)
+                 std::string root, std::string cache)
     : _files(files),
       _process(process),
       _background(background),
       _log(std::move(log)),
       _executable(std::move(executable)),
       _version(std::move(version)),
-      _root(std::move(root)) {
+      _root(std::move(root)),
+      _cache(std::move(cache)) {
   if (!_executable.empty()) _known = identity();
 }
 
@@ -69,6 +72,8 @@ void Upgrade::after_answer(bool quiet, const std::string& state) {
     core::Lock lock(_mutex);
     phase = _phase;
     ready = _ready;
+    if (_again && phase == Phase::idle) _known = {};  // checked again, as if it had just changed
+    _again = false;
   }
   if (phase == Phase::checking) return;
   const Identity now = identity();
@@ -115,15 +120,47 @@ std::string Upgrade::stale_note() const {
   return "argus " + _version + " answered; " + newer + " is installed and takes over shortly\n";
 }
 
+std::string Upgrade::kept_version(const Identity& binary) {
+  if (_cache.empty()) return {};
+  const auto kept = _files.read(_cache + "/upgrade-version", kMaxKept);
+  if (!kept) return {};
+  const std::string want = std::to_string(binary.inode) + " " + std::to_string(binary.size) + " " + std::to_string(binary.mtime_ns) + " ";
+  if (!kept->starts_with(want)) return {};
+  return version_in("argus " + kept->substr(want.size()));
+}
+
+void Upgrade::keep_version(const Identity& binary, const std::string& version) {
+  if (_cache.empty()) return;
+  _files.write_atomic(_cache + "/upgrade-version",
+                      std::to_string(binary.inode) + " " + std::to_string(binary.size) + " " + std::to_string(binary.mtime_ns) + " " + version + "\n");
+}
+
 void Upgrade::check() {
   Phase next = Phase::idle;
   std::string version;
   try {
-    const auto said = _process.run({_executable, "--version"}, _root, kUpgradeCheckDeadline, kMaxVersionOutput);
-    version = said.started && !said.timed_out && said.status == 0 ? version_in(said.out) : "";
+    // Held until the check ends, children and all; flock, so a holder that dies holds nothing.
+    std::unique_ptr<port::FileLock> held;
+    if (!_cache.empty()) {
+      _files.make_directories(_cache);
+      held = _files.lock(_cache + "/upgrade.lock", kUpgradeLockDeadline);
+      if (!held) {
+        _log.info("another server is checking a new binary; this one checks after its next answer");
+        core::Lock lock(_mutex);
+        _phase = Phase::idle;
+        _again = true;
+        return;
+      }
+    }
+    const Identity binary = identity();
+    version = binary.exists ? kept_version(binary) : "";
     if (version.empty()) {
-      _log.warning(_executable + " changed, but " + why(said) + "; staying at " + _version);
-    } else if (version != _version) {
+      const auto said = _process.run({_executable, "--version"}, _root, kUpgradeCheckDeadline, kMaxVersionOutput);
+      version = said.started && !said.timed_out && said.status == 0 ? version_in(said.out) : "";
+      if (version.empty()) _log.warning(_executable + " changed, but " + why(said) + "; staying at " + _version);
+      if (!version.empty() && binary.exists && binary == identity()) keep_version(binary, version);
+    }
+    if (!version.empty() && version != _version) {
       const auto indexed = _process.run({_executable, "index", "--background"}, _root, kUpgradeIndexDeadline, kMaxIndexOutput);
       if (!indexed.started || indexed.timed_out || indexed.status != 0) {
         _log.warning("argus " + version + " could not index " + _root + " before taking over (" + why(indexed) + "); it will on its first call");

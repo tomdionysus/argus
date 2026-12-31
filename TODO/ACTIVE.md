@@ -29,14 +29,13 @@ State (2026-12-31):
   by hand against macha with a scratch config under build/roottry: by
   path, by tree name, refusals, the call log. Left: the benchmark lookup
   on another root (at the tag), then the rest of item 2.
-- Since then on develop, 456 tests: every (b) item of item 2 is built
+- Since then on develop, 459 tests: every (b) item of item 2 is built
   (constructor calls from initialisers, make_unique/make_shared and
   conditional locals, test macros with a string as definitions), and five
   small items (paths matching no file, one-sided -A and -B, a line's
   count of uses, overloads named once, brief's callers outside the
-  tests); see item 1's
-  list. Next: the rest of item 1's small items, then the bounded upgrade
-  checks.
+  tests); see item 1's list. The bounded upgrade checks are built (459
+  tests). Next: (c), then (d), then the tag.
 - Who waits: nobody. The retests (item 1) are filed.
 Next, in order:
 1. The 0.1.9 retests (2026-12-31). Fixed and confirmed: Nightcap 65 and
@@ -97,6 +96,12 @@ Next, in order:
    then `trees:` (both built, above); the open (b) and small items of
    item 1, with Macha's initialiser-list constructor calls; the upgrade
    checks bounded (below); then (c), (d).
+   - Built (459 tests): the upgrade checks are bounded, as below
+     (Upgrade.ServersCheckOneAtATime, TheVersionIsAskedOnceForAllServers,
+     AHolderThatDiesHoldsNothing; each seen failing against a sabotaged
+     lock or record). A check that misses the lock in two seconds gives
+     way until the next answer or idle tick. Measure at the tag: servers
+     before and after, and the peak, with the benchmark's process watch.
    - Upgrade checks (the LDC, 0.1.10): every server checks a new binary
      at once (`--version`, then `index --background` on its root), so 10
      servers made 22 processes. Bound it so the peak does not grow with

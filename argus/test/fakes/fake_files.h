@@ -28,7 +28,8 @@ class FakeFiles final : public port::Files {
   bool has(const std::string& path) const;
   std::string bytes_of(const std::string& path) const;
   std::size_t writes() const;
-  // Makes lock() on this path fail, as if another process held it.
+  // Makes lock() on this path fail, as if another process held it. A lock() also fails while the
+  // lock an earlier lock() of the path gave is alive, without waiting.
   void hold_lock(const std::string& path, bool held);
   // Called with the path on each lock() before it is granted, as another process might take the
   // lock first and do its work meanwhile. Set it before the files are shared between threads.
@@ -59,6 +60,7 @@ class FakeFiles final : public port::Files {
   std::map<std::string, Entry> _files ARGUS_GUARDED_BY(_mutex);
   std::set<std::string> _directories ARGUS_GUARDED_BY(_mutex);
   std::set<std::string> _held ARGUS_GUARDED_BY(_mutex);
+  std::set<std::string> _taken ARGUS_GUARDED_BY(_mutex);  // by a lock() whose FakeLock lives
   std::map<std::string, std::string> _aliases ARGUS_GUARDED_BY(_mutex);
   std::int64_t _tick ARGUS_GUARDED_BY(_mutex) = 1;
   std::size_t _writes ARGUS_GUARDED_BY(_mutex) = 0;
