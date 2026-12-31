@@ -180,8 +180,9 @@ argus map [--budget tokens] [file | directory]
 signature, indented under what encloses it. Every structured language has
 one (see Languages), as do Markdown (headings and their sections) and CMake
 (functions, macros, targets, options); a cut outline keeps the outer levels that fit. A body a macro names,
-such as GoogleTest's `TEST(Suite, Name) { ... }`, is listed and labelled by
-the whole call and found by its last argument.
+such as GoogleTest's `TEST(Suite, Name) { ... }` or one whose call holds a
+string, `TEST_CASE("name") { ... }`, is listed and labelled by the whole call
+and found by its last plain argument, or else its string.
 
 Given a directory, or nothing (the directory it runs in; at the root, the
 project), `map` gives the tree: its files by language, then each

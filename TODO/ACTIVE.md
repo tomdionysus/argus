@@ -29,6 +29,10 @@ State (2026-12-31):
   by hand against macha with a scratch config under build/roottry: by
   path, by tree name, refusals, the call log. Left: the benchmark lookup
   on another root (at the tag), then the rest of item 2.
+- Since then on develop, 452 tests: every (b) item of item 2 is built
+  (constructor calls from initialisers, make_unique/make_shared and
+  conditional locals, test macros with a string as definitions); see item
+  1's list. Next: item 1's small items, then the bounded upgrade checks.
 - Who waits: nobody. The retests (item 1) are filed.
 Next, in order:
 1. The 0.1.9 retests (2026-12-31). Fixed and confirmed: Nightcap 65 and
