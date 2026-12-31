@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <map>
 
 #include "argus/core/text.h"
 #include "argus/index/config.h"
@@ -337,6 +338,30 @@ TEST(Config, ReadsEveryKey) {
   EXPECT_EQ(config->max_files, 5000u);
   EXPECT_EQ(config->exclusions_for("/w/big"), (std::vector<std::string>{"vendor", "third_party", "build/fetch"}));
   EXPECT_EQ(config->exclusions_for("/w/other"), (std::vector<std::string>{"vendor"}));
+}
+
+TEST(Config, ReadsWhereRootsMayLieAndTheTreesByName) {
+  std::string error;
+  const auto config = parse_config(
+      "allow: [/w/devroot, /w/notes]\n"
+      "trees:\n"
+      "  dannan-include: /usr/include/dannan\n"
+      "  big: /w/devroot/big\n",
+      error);
+  ASSERT_TRUE(config) << error;
+  EXPECT_EQ(config->allow, (std::vector<std::string>{"/w/devroot", "/w/notes"}));
+  EXPECT_EQ(config->trees, (std::map<std::string, std::string>{{"big", "/w/devroot/big"}, {"dannan-include", "/usr/include/dannan"}}));
+}
+
+TEST(Config, RefusesARelativeAllowOrTreeAndANameWithASlash) {
+  std::string error;
+  EXPECT_FALSE(parse_config("allow: [devroot]\n", error));
+  EXPECT_NE(error.find("allow"), std::string::npos) << error;
+  EXPECT_FALSE(parse_config("allow: /w\n", error));
+  EXPECT_FALSE(parse_config("trees:\n  big: src/big\n", error));
+  EXPECT_NE(error.find("big"), std::string::npos) << error;
+  EXPECT_FALSE(parse_config("trees:\n  a/b: /w/big\n", error));
+  EXPECT_FALSE(parse_config("trees: [/w/big]\n", error));
 }
 
 TEST(Config, EmptyIsEmpty) {

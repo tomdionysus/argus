@@ -27,6 +27,8 @@ add_executable(argus_tests
   match_test.cpp
   plan_test.cpp
   regex_test.cpp
+  root_test.cpp
+  roots_test.cpp
   search_property_test.cpp
   segment_test.cpp
   setup_test.cpp

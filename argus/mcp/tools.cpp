@@ -23,6 +23,8 @@ namespace argus::mcp {
 
 namespace {
 
+constexpr std::string_view kRootArgument = "another tree to search: a path, or a name from config.yaml's trees; paths are then from its top";
+
 Json text(std::string_view s) { return Json::string(std::string(s)); }
 
 Json property(std::string_view type, std::string_view description) { return Json::object({{"type", text(type)}, {"description", text(description)}}); }
@@ -33,13 +35,14 @@ Json list_property(std::string_view description) {
 }
 
 Json tool(std::string_view name, std::string_view description, std::vector<std::pair<std::string, Json>> properties, std::string_view required = {}) {
+  properties.emplace_back("root", property("string", kRootArgument));
   properties.emplace_back("budget", property("integer", "answer size in tokens, default 800"));
   Json schema = Json::object({{"type", text("object")}, {"properties", Json::object(std::move(properties))}});
   if (!required.empty()) schema.set("required", Json::array({text(required)}));
   return Json::object({{"name", text(name)}, {"description", text(description)}, {"inputSchema", std::move(schema)}});
 }
 
-constexpr std::string_view kPaths = "only under these paths or globs (* ? within a directory, ** across), from the session's directory";
+constexpr std::string_view kPaths = "only under these paths or globs (* ? within a directory, ** across), from the session's directory or root";
 
 // Reads a call's arguments, refusing a name it does not know and a value of the wrong type.
 class Arguments {
@@ -122,7 +125,7 @@ ToolCall refused(std::string why) {
 
 ToolCall answered(std::string text, bool error = false) {
   ToolCall call;
-  call.result = ToolResult{std::move(text), error};
+  call.result = ToolResult{.text = std::move(text), .error = error};
   return call;
 }
 
@@ -183,6 +186,7 @@ Json tool_list() {
 ToolCall Tools::call(const std::string& name, const Json& arguments) {
   // Read every argument before the index is touched.
   std::vector<std::string> paths;
+  std::string root_named;
   std::size_t budget = core::default_budget;
   std::string target;
   query::MapRequest map;
@@ -190,14 +194,15 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
   query::RefsRequest refs;
   query::GrepRequest grep;
   if (name == "map") {
-    Arguments a(name, arguments, {"path", "budget"});
+    Arguments a(name, arguments, {"path", "root", "budget"});
     std::string path = ".";
     a.string("path", path, false);
+    a.string("root", root_named, false);
     a.count("budget", budget);
     if (!a.ok()) return refused(a.refused());
     paths.push_back(path);
   } else if (name == "find") {
-    Arguments a(name, arguments, {"name", "about", "kind", "lang", "path", "budget"});
+    Arguments a(name, arguments, {"name", "about", "kind", "lang", "path", "root", "budget"});
     a.string("name", find.name, false);
     a.string("about", find.about, false);
     std::vector<std::string> kinds;
@@ -209,22 +214,25 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
     }
     a.languages(find.languages);
     a.strings("path", paths);
+    a.string("root", root_named, false);
     a.count("budget", budget);
     if (!a.ok()) return refused(a.refused());
   } else if (name == "show") {
-    Arguments a(name, arguments, {"target", "path", "budget"});
+    Arguments a(name, arguments, {"target", "path", "root", "budget"});
     a.string("target", target, true);
     a.strings("path", paths);
+    a.string("root", root_named, false);
     a.count("budget", budget);
     if (!a.ok()) return refused(a.refused());
   } else if (name == "brief") {
-    Arguments a(name, arguments, {"name", "path", "budget"});
+    Arguments a(name, arguments, {"name", "path", "root", "budget"});
     a.string("name", target, true);
     a.strings("path", paths);
+    a.string("root", root_named, false);
     a.count("budget", budget);
     if (!a.ok()) return refused(a.refused());
   } else if (name == "refs") {
-    Arguments a(name, arguments, {"target", "kind", "path", "budget"});
+    Arguments a(name, arguments, {"target", "kind", "path", "root", "budget"});
     a.string("target", target, true);
     std::string kind = "uses";
     a.string("kind", kind, false);
@@ -242,10 +250,11 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
       a.refuse("kind is uses, callers, callees, implementations or includes");
     }
     a.strings("path", paths);
+    a.string("root", root_named, false);
     a.count("budget", budget);
     if (!a.ok()) return refused(a.refused());
   } else if (name == "grep") {
-    Arguments a(name, arguments, {"pattern", "literal", "ignore_case", "context", "lang", "path", "budget"});
+    Arguments a(name, arguments, {"pattern", "literal", "ignore_case", "context", "lang", "path", "root", "budget"});
     a.string("pattern", grep.pattern, true);
     a.flag("literal", grep.literal);
     a.flag("ignore_case", grep.ignore_case);
@@ -253,6 +262,7 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
     a.languages(grep.languages);
     a.strings("path", paths);
     if (paths.empty()) paths.push_back(".");
+    a.string("root", root_named, false);
     a.count("budget", budget);
     if (!a.ok()) return refused(a.refused());
   } else {
@@ -260,11 +270,13 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
   }
 
   std::string error;
-  const auto indexed = _refresh(error);
+  const auto indexed = _open(root_named, error);
   if (!indexed) return answered(error, true);
   const std::string& root = indexed->root;
   const store::Snapshot& snapshot = *indexed->snapshot;
-  const auto relative = [&](std::string_view p) { return query::relative_filter(root, _cwd, p); };
+  // Another root's paths are from its top, since the session's directory is not in it.
+  const std::string& base = indexed->session ? _cwd : root;
+  const auto relative = [&](std::string_view p) { return query::relative_filter(root, base, p); };
   const auto outside = [&](std::string_view p) { return answered(std::string(p) + " is outside " + root, true); };
   // Filters as the command line takes them: one naming the whole root clears the rest.
   std::vector<std::string> filters;
@@ -327,8 +339,10 @@ ToolCall Tools::call(const std::string& name, const Json& arguments) {
     answer = "the index could not be refreshed (" + indexed->stale + "); answering from it as it stands\n" + answer;
     marks |= mark_stale;
   }
+  if (!indexed->session) answer = "root " + root + (indexed->head.empty() ? "" : " at " + indexed->head) + "\n" + answer;
   ToolCall call = answered(std::move(answer));
   call.result->marks = marks;
+  call.result->root = root;
   return call;
 }
 

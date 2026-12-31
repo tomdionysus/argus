@@ -35,6 +35,7 @@ struct ToolResult {
   std::string text;
   bool error = false;
   unsigned marks = 0;  // CallMark bits, for the call log; never sent
+  std::string root{};  // the root answered from, for the call log; never sent
 };
 
 // A call to a tool by a name not in the list, or with arguments it cannot take, answers with

@@ -16,6 +16,7 @@ add_library(argus_lib STATIC
   core/text.cpp
   index/config.cpp
   index/file_set.cpp
+  index/root.cpp
   index/documents.cpp
   index/indexer.cpp
   index/locations.cpp
@@ -36,6 +37,7 @@ add_library(argus_lib STATIC
   mcp/call_log.cpp
   mcp/usage.cpp
   mcp/upgrade.cpp
+  mcp/roots.cpp
   mcp/warmup.cpp
   query/brief.cpp
   query/find.cpp

@@ -399,7 +399,23 @@ max_files: 200000            # the bound on a root's file set
 roots:
   /path/to/big/repository:
     exclude: [third_party, build/fetch]
+allow: [/path/to/src]        # where a call's root may lie, beyond the session's own
+trees:                       # names a call's root may give
+  big: /path/to/src/big
 ```
+
+Each tool takes `root`, and each command `--root <path | tree>`, to
+answer from another tree: a path, absolute or from the session's
+directory, which goes to the top of its git work tree (a worktree
+counts), or the name of a tree in `trees:`, taken as the directory it
+names. A root inside the session's own (its worktrees) is always taken;
+any other must lie inside a prefix of `allow:`, links resolved first,
+and is refused otherwise. The answer's paths, and its `path` filters,
+are then from that tree's top, and its first line names the root and
+its HEAD (`root /path/to/src/big at main 1a2b3c4`). A server keeps the
+indexes of up to four other roots open, the least recently used closed
+first, and refreshes each on its call; there is no other process. The
+call log records the root each call answered from.
 
 Every call, over MCP or on the command line, appends one line to
 `<cache>/argus/calls/<date>.tsv`. The line holds the time, the session,

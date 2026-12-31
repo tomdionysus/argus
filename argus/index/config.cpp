@@ -57,6 +57,21 @@ std::optional<Config> parse_config(std::string_view text, std::string& error) {
             config.root_exclude[path] = string_list(setting.second, "roots: " + path + ": exclude");
           }
         }
+      } else if (key == "allow") {
+        config.allow = string_list(entry.second, "allow");
+        for (const auto& prefix : config.allow) {
+          if (prefix.empty() || prefix.front() != '/') throw std::runtime_error("allow: " + prefix + " is not an absolute path");
+        }
+      } else if (key == "trees") {
+        if (!entry.second.IsMap()) throw std::runtime_error("trees is not a map of names to paths");
+        for (const auto& tree : entry.second) {
+          const std::string name = tree.first.as<std::string>();
+          if (name.empty() || name.find('/') != std::string::npos) throw std::runtime_error("trees: " + name + " is not a name: a name holds no /");
+          if (!tree.second.IsScalar()) throw std::runtime_error("trees: " + name + " is not a path");
+          const std::string path = tree.second.as<std::string>();
+          if (path.empty() || path.front() != '/') throw std::runtime_error("trees: " + name + ": " + path + " is not an absolute path");
+          config.trees[name] = path;
+        }
       } else {
         throw std::runtime_error("unknown key " + key);
       }

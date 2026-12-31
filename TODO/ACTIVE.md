@@ -19,6 +19,16 @@ State (2026-12-31):
   with a lookup on a root other than the session's. The `allow:` and
   `trees:` lines Tom would add to config.yaml go in the release notes;
   Argus does not write them.
+- Built and committed on develop (2026-12-31; not yet tagged,
+  0.2.0): the root argument and `allow:`/`trees:`, 447 tests
+  (25 new: Config 2, ResolveRoot 9, ReadHead 5, Roots 5, McpTools 4).
+  `index::resolve_root` and `read_head` (argus/index/root.h),
+  `mcp::Roots` (four other roots open, LRU), `mcp::Open` in place of
+  Refresh for Tools, `ToolResult.root` into the call log, `--root` on the
+  six verbs (taken in main before the verb reads its arguments). Tried
+  by hand against macha with a scratch config under build/roottry: by
+  path, by tree name, refusals, the call log. Left: the benchmark lookup
+  on another root (at the tag), then the rest of item 2.
 - Who waits: nobody. The retests (item 1) are filed.
 Next, in order:
 1. The 0.1.9 retests (2026-12-31). Fixed and confirmed: Nightcap 65 and
@@ -66,7 +76,8 @@ Next, in order:
    - A member of a type outside the index (`context.stop()`, an
      io_context) is "left out", not "by name only" (Dannan): (c).
 2. 0.2.0, in order: the root argument and `allow:` (the design below),
-   then `trees:`; the open (b) and small items of item 1; the upgrade
+   then `trees:` (both built, above); the open (b) and small items of
+   item 1, with Macha's initialiser-list constructor calls; the upgrade
    checks bounded (below); then (c), (d).
    - Upgrade checks (the LDC, 0.1.10): every server checks a new binary
      at once (`--version`, then `index --background` on its root), so 10
@@ -152,7 +163,8 @@ The 0.2.0 design, approved by Tom (2026-12-31):
 - One release, 0.2.0. Closes theme (e) in
   part, 53, the worktree half of 54, and Macha's gap report.
 
-Next, in order:
+The backlog by theme, from before 0.1.7 (item 1 is now built, see
+"Resume here"):
 1. The root argument on every tool and verb (Tom: "Both"; then a
    configured list of extra trees). It is a minor version (0.2.0), so it
    goes to Tom first through the LDC as a few lines of design with the
@@ -479,6 +491,17 @@ Questions for Tom, each with a recommendation:
 
 ## Decisions
 
+- 2026-12-31, the root argument's details, within the approved design:
+  a root inside the session's own (its worktrees) is always taken, and
+  `allow:` adds prefixes beyond it, so a list that leaves the session's
+  tree out does not lock the session out of its own worktrees. With a
+  root named, `path` filters are from that tree's top, since the session's
+  directory is not in it. A tree by name is the directory it names, not
+  the work tree above. `allow:` and `trees:` paths must be absolute; a
+  tree's name holds no `/`. The call log records each call's root; the
+  session log stays the status line's per-session count, which has no
+  root to record. Why: each follows from the design and needs no
+  question; none is a change of what Tom approved.
 - 2026-12-31, no release for a small group of fixes (Tom: "Well, don't",
   on patches cut without fixing many issues). A release is cut only when a
   whole group lands (the benchmark; (b)), or for a regression or hang in an

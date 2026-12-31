@@ -25,8 +25,10 @@
 #include "argus/index/file_set.h"
 #include "argus/index/indexer.h"
 #include "argus/index/locations.h"
+#include "argus/index/root.h"
 #include "argus/lang/parser.h"
 #include "argus/mcp/call_log.h"
+#include "argus/mcp/roots.h"
 #include "argus/mcp/server.h"
 #include "argus/mcp/status_line.h"
 #include "argus/mcp/tools.h"
@@ -54,7 +56,8 @@ using namespace argus;
 using namespace std::chrono_literals;
 
 constexpr std::size_t kMaxConfig = 1 << 20;
-constexpr std::size_t kFoldAbove = 8;  // segments a store keeps before they are folded into one
+constexpr std::size_t kOtherRoots = 4;  // the roots besides the session's a server keeps open
+constexpr std::size_t kFoldAbove = 8;   // segments a store keeps before they are folded into one
 constexpr std::int64_t kUnusedFor = 30 * 86400;
 constexpr auto kStatusLineDeadline = std::chrono::seconds(1);  // seconds unused after which gc removes a store
 
@@ -88,24 +91,29 @@ struct Refreshed {
   std::optional<store::Store> store;
   index::IndexReport report;
   std::shared_ptr<const store::Snapshot> snapshot;
+  bool session = true;  // the root holding the command's directory, not one it named
+  std::string head;     // another root's HEAD, for the first line of its answers
 };
 
-// Finds the root the command runs in and refreshes its store; false, with the reason in error, if
-// there is nowhere to keep it or the configuration is wrong.
-bool refresh(World& world, Refreshed& out, std::string& error) {
-  const auto where = index::locate(world.environment);
+// The where and the configuration every refresh reads; false, with the reason in error, if there is
+// nowhere to keep an index or the configuration is wrong.
+bool settings(World& world, std::optional<index::Locations>& where, std::optional<index::Config>& config, std::string& error) {
+  where = index::locate(world.environment);
   if (!where) {
     error = "HOME is not set, so there is nowhere to keep the index";
     return false;
   }
-  const auto config = load_config(world, *where, error);
-  if (!config) return false;
-  out.root = index::find_root(world.files, world.environment.current_directory());
-  index::IndexOptions options;
-  options.file_set.exclusions = config->exclusions_for(out.root);
-  if (config->max_files) options.file_set.max_files = *config->max_files;
+  config = load_config(world, *where, error);
+  return config.has_value();
+}
 
-  out.store.emplace(world.files, store::store_directory(where->cache, out.root), out.root);
+// Brings out.root's store up to date with its tree.
+void index_root(World& world, Refreshed& out, const index::Locations& where, const index::Config& config) {
+  index::IndexOptions options;
+  options.file_set.exclusions = config.exclusions_for(out.root);
+  if (config.max_files) options.file_set.max_files = *config.max_files;
+
+  out.store.emplace(world.files, store::store_directory(where.cache, out.root), out.root);
   index::FileSet file_set(world.files, world.process);
   std::vector<lang::Parser> parsers(world.pool.width());  // one for each worker
   index::Indexer indexer(
@@ -114,16 +122,59 @@ bool refresh(World& world, Refreshed& out, std::string& error) {
   out.report = indexer.refresh(out.root, options);
   out.snapshot = out.store->snapshot();
   out.store->note_use(world.clock.wall_seconds());
+}
+
+// Refreshes the store of the root the command runs in, or of the one it names (a path, or a tree
+// by name); false, with the reason in error, if there is nowhere to keep it, the configuration is
+// wrong, or the root named may not be searched.
+bool refresh(World& world, Refreshed& out, std::string_view named, std::string& error) {
+  std::optional<index::Locations> where;
+  std::optional<index::Config> config;
+  if (!settings(world, where, config, error)) return false;
+  const std::string cwd = world.environment.current_directory();
+  const std::string own = index::find_root(world.files, cwd);
+  out.root = own;
+  out.session = true;
+  if (!named.empty()) {
+    const auto chosen = index::resolve_root(world.files, *config, cwd, own, named, error);
+    if (!chosen) return false;
+    if (*chosen != world.files.real_path(own).value_or(own)) {
+      out.root = *chosen;
+      out.session = false;
+      out.head = index::read_head(world.files, out.root);
+    }
+  }
+  index_root(world, out, *where, *config);
   return true;
 }
 
+// Refreshes the store of a root already resolved, not the session's.
+bool refresh_other(World& world, Refreshed& out, const std::string& root, std::string& error) {
+  std::optional<index::Locations> where;
+  std::optional<index::Config> config;
+  if (!settings(world, where, config, error)) return false;
+  out.root = root;
+  out.session = false;
+  out.head = index::read_head(world.files, root);
+  index_root(world, out, *where, *config);
+  return true;
+}
+
+bool refresh(World& world, Refreshed& out, std::string& error) { return refresh(world, out, {}, error); }
+
 // As refresh, saying why on stderr: the command line's form.
-bool refresh(World& world, Refreshed& out) {
+bool refresh(World& world, Refreshed& out, std::string_view named = {}) {
   std::string error;
-  if (refresh(world, out, error)) return true;
+  if (refresh(world, out, named, error)) return true;
   std::fprintf(stderr, "argus: %s\n", error.c_str());
   return false;
 }
+
+// Where a command's paths are taken from: its directory, or the top of the root it named.
+std::string base_of(World& world, const Refreshed& r) { return r.session ? world.environment.current_directory() : r.root; }
+
+// An answer from a root the command named says first which, and at what HEAD.
+std::string heading(const Refreshed& r) { return r.session ? "" : "root " + r.root + (r.head.empty() ? "" : " at " + r.head) + "\n"; }
 
 void print(const std::string& text) {
   std::fwrite(text.data(), 1, text.size(), stdout);
@@ -175,7 +226,7 @@ bool number(std::string_view text, std::size_t& out) {
   return true;
 }
 
-int grep_command(World& world, const std::vector<std::string_view>& args, mcp::CallEntry& call) {
+int grep_command(World& world, const std::vector<std::string_view>& args, std::string_view named_root, mcp::CallEntry& call) {
   query::GrepRequest request;
   std::vector<std::string_view> positional;
   std::vector<std::string_view> named_paths;
@@ -227,9 +278,9 @@ int grep_command(World& world, const std::vector<std::string_view>& args, mcp::C
 
   Refreshed r;
   call.exit = 1;
-  if (!refresh(world, r)) return 2;
+  if (!refresh(world, r, named_root)) return 2;
   call.root = r.root;
-  const std::string cwd = world.environment.current_directory();
+  const std::string cwd = base_of(world, r);
   std::vector<std::string_view> paths(positional.begin() + 1, positional.end());
   paths.insert(paths.end(), named_paths.begin(), named_paths.end());
   if (paths.empty()) paths.push_back(".");
@@ -251,7 +302,7 @@ int grep_command(World& world, const std::vector<std::string_view>& args, mcp::C
     std::fprintf(stderr, "argus grep: %s\n", outcome.error.c_str());
     return 2;
   }
-  print(outcome.text);
+  print(heading(r) + outcome.text);
   call.exit = 0;
   call.bytes = outcome.text.size();
   call.marks = mcp::marks_of(outcome) | (r.report.ok ? 0u : unsigned{mcp::mark_stale});
@@ -268,7 +319,7 @@ constexpr const char* kMapUsage =
     "its subdirectories and files with their principal symbols. With no path, the directory the\n"
     "command runs in; at the root, the project.\n";
 
-int map_command(World& world, const std::vector<std::string_view>& args, mcp::CallEntry& call) {
+int map_command(World& world, const std::vector<std::string_view>& args, std::string_view named_root, mcp::CallEntry& call) {
   query::MapRequest request;
   std::vector<std::string_view> positional;
   const auto usage = [](const char* problem) {
@@ -292,10 +343,10 @@ int map_command(World& world, const std::vector<std::string_view>& args, mcp::Ca
 
   Refreshed r;
   call.exit = 1;
-  if (!refresh(world, r)) return 2;
+  if (!refresh(world, r, named_root)) return 2;
   call.root = r.root;
   const std::string_view given = positional.empty() ? std::string_view(".") : positional[0];
-  const auto path = query::relative_filter(r.root, world.environment.current_directory(), given);
+  const auto path = query::relative_filter(r.root, base_of(world, r), given);
   if (!path) {
     std::fprintf(stderr, "argus map: %.*s is outside %s\n", static_cast<int>(given.size()), given.data(), r.root.c_str());
     return 2;
@@ -307,7 +358,7 @@ int map_command(World& world, const std::vector<std::string_view>& args, mcp::Ca
     std::fprintf(stderr, "argus map: %s\n", outcome.error.c_str());
     return 2;
   }
-  print(outcome.text);
+  print(heading(r) + outcome.text);
   call.exit = 0;
   call.bytes = outcome.text.size();
   call.marks = mcp::marks_of(outcome) | (r.report.ok ? 0u : unsigned{mcp::mark_stale});
@@ -332,7 +383,7 @@ constexpr const char* kFindUsage =
     "is taken as words. With no name and no words, find lists the definitions of a kind or\n"
     "under a path.\n";
 
-int find_command(World& world, const std::vector<std::string_view>& args, mcp::CallEntry& call) {
+int find_command(World& world, const std::vector<std::string_view>& args, std::string_view named_root, mcp::CallEntry& call) {
   query::FindRequest request;
   std::vector<std::string_view> positional;
   std::vector<std::string_view> paths;
@@ -374,9 +425,9 @@ int find_command(World& world, const std::vector<std::string_view>& args, mcp::C
 
   Refreshed r;
   call.exit = 1;
-  if (!refresh(world, r)) return 2;
+  if (!refresh(world, r, named_root)) return 2;
   call.root = r.root;
-  const std::string cwd = world.environment.current_directory();
+  const std::string cwd = base_of(world, r);
   for (const auto p : paths) {
     const auto filter = query::relative_filter(r.root, cwd, p);
     if (!filter) {
@@ -395,7 +446,7 @@ int find_command(World& world, const std::vector<std::string_view>& args, mcp::C
     std::fprintf(stderr, "argus find: %s\n", outcome.error.c_str());
     return 2;
   }
-  print(outcome.text);
+  print(heading(r) + outcome.text);
   call.exit = 0;
   call.bytes = outcome.text.size();
   call.marks = mcp::marks_of(outcome) | (r.report.ok ? 0u : unsigned{mcp::mark_stale});
@@ -412,7 +463,7 @@ constexpr const char* kShowUsage =
     "A name shows the source of each definition of it, with the comments above, bodies first.\n"
     "A line span shows those lines and names the definition that holds them.\n";
 
-int show_command(World& world, const std::vector<std::string_view>& args, mcp::CallEntry& call) {
+int show_command(World& world, const std::vector<std::string_view>& args, std::string_view named_root, mcp::CallEntry& call) {
   query::ShowRequest request;
   std::vector<std::string_view> positional;
   std::vector<std::string_view> paths;
@@ -442,9 +493,9 @@ int show_command(World& world, const std::vector<std::string_view>& args, mcp::C
 
   Refreshed r;
   call.exit = 1;
-  if (!refresh(world, r)) return 2;
+  if (!refresh(world, r, named_root)) return 2;
   call.root = r.root;
-  const std::string cwd = world.environment.current_directory();
+  const std::string cwd = base_of(world, r);
   const auto outside = [&](std::string_view p) {
     std::fprintf(stderr, "argus show: %.*s is outside %s\n", static_cast<int>(p.size()), p.data(), r.root.c_str());
     return 2;
@@ -470,7 +521,7 @@ int show_command(World& world, const std::vector<std::string_view>& args, mcp::C
     std::fprintf(stderr, "argus show: %s\n", outcome.error.c_str());
     return 2;
   }
-  print(outcome.text);
+  print(heading(r) + outcome.text);
   call.exit = 0;
   call.bytes = outcome.text.size();
   call.marks = mcp::marks_of(outcome) | (r.report.ok ? 0u : unsigned{mcp::mark_stale});
@@ -500,7 +551,7 @@ constexpr const char* kRefsUsage =
     "An include or import is resolved by path, as the language looks for it, without a build's\n"
     "include paths or a package manager's.\n";
 
-int refs_command(World& world, const std::vector<std::string_view>& args, mcp::CallEntry& call) {
+int refs_command(World& world, const std::vector<std::string_view>& args, std::string_view named_root, mcp::CallEntry& call) {
   query::RefsRequest request;
   std::vector<std::string_view> positional;
   std::vector<std::string_view> paths;
@@ -552,9 +603,9 @@ int refs_command(World& world, const std::vector<std::string_view>& args, mcp::C
 
   Refreshed r;
   call.exit = 1;
-  if (!refresh(world, r)) return 2;
+  if (!refresh(world, r, named_root)) return 2;
   call.root = r.root;
-  const std::string cwd = world.environment.current_directory();
+  const std::string cwd = base_of(world, r);
   for (const auto p : paths) {
     const auto filter = query::relative_filter(r.root, cwd, p);
     if (!filter) {
@@ -582,7 +633,7 @@ int refs_command(World& world, const std::vector<std::string_view>& args, mcp::C
     std::fprintf(stderr, "argus refs: %s\n", outcome.error.c_str());
     return 2;
   }
-  print(outcome.text);
+  print(heading(r) + outcome.text);
   call.exit = 0;
   call.bytes = outcome.text.size();
   call.marks = mcp::marks_of(outcome) | (r.report.ok ? 0u : unsigned{mcp::mark_stale});
@@ -673,15 +724,47 @@ int mcp_command(World& world, const std::vector<std::string_view>& args) {
           last.reset();
           return std::nullopt;
         }
-        return mcp::Indexed{last->root, last->snapshot, last->report.ok ? "" : last->report.error};
+        return mcp::Indexed{last->root, last->snapshot, last->report.ok ? "" : last->report.error, "", true};
       },
       port::Logger(world.log, "index"));
-  mcp::Tools tools(world.files, world.environment.current_directory(), [&warmup](std::string& error) { return warmup.refresh(error); });
+  const std::string cwd = world.environment.current_directory();
+  const std::string root = index::find_root(world.files, cwd);
+  // The other roots a call names, the serving thread's alone; each is refreshed on its call.
+  mcp::Roots others(
+      [&world](const std::string& other) {
+        auto held = std::make_shared<Refreshed>();
+        return mcp::Roots::Root{[&world, held, other](std::string& error) -> std::optional<mcp::Indexed> {
+                                  if (!refresh_other(world, *held, other, error)) return std::nullopt;
+                                  return mcp::Indexed{held->root, held->snapshot, held->report.ok ? "" : held->report.error, held->head, held->session};
+                                },
+                                [&world, held] {
+                                  if (held->store) fold(world, *held->store);
+                                },
+                                [&world, held] {
+                                  if (held->store) fold(world, *held->store);
+                                  held->snapshot.reset();
+                                  held->store.reset();
+                                }};
+      },
+      kOtherRoots);
+  mcp::Tools tools(world.files, cwd, [&](std::string_view named, std::string& error) -> std::optional<mcp::Indexed> {
+    if (named.empty()) return warmup.refresh(error);
+    const auto where = index::locate(world.environment);
+    if (!where) {
+      error = "HOME is not set, so there is nowhere to keep the index";
+      return std::nullopt;
+    }
+    const auto config = load_config(world, *where, error);
+    if (!config) return std::nullopt;
+    const auto chosen = index::resolve_root(world.files, *config, cwd, root, named, error);
+    if (!chosen) return std::nullopt;
+    if (*chosen == world.files.real_path(root).value_or(root)) return warmup.refresh(error);
+    return others.refresh(*chosen, error);
+  });
   // The call is logged once its answer has gone; `pending` is the serving thread's alone.
   std::optional<mcp::CallLog> calls;
   if (const auto where = index::locate(world.environment)) calls.emplace(world.files, world.clock, where->cache + "/" + std::string(mcp::calls_directory));
   const std::string session_id = world.environment.variable("CLAUDE_CODE_SESSION_ID").value_or("");
-  const std::string root = index::find_root(world.files, world.environment.current_directory());
   std::optional<mcp::CallEntry> pending;
   // The check of a new binary runs on a thread of its own, never the indexer's workers; it is
   // stopped before the Upgrade that posts to it goes.
@@ -699,7 +782,7 @@ int mcp_command(World& world, const std::vector<std::string_view>& args) {
         entry.wall = world.clock.wall_seconds();
         entry.session = session_id;
         entry.via = "mcp";
-        entry.root = root;
+        entry.root = answer.result && !answer.result->root.empty() ? answer.result->root : root;
         entry.tool = name;
         entry.ms = std::chrono::duration_cast<std::chrono::milliseconds>(world.clock.steady() - began).count();
         entry.bytes = answer.result ? answer.result->text.size() : answer.refused.size();
@@ -717,7 +800,7 @@ int mcp_command(World& world, const std::vector<std::string_view>& args) {
       if (!refresh(world, own, error)) return std::nullopt;
       fold(world, *own.store);
       if (!own.report.ok) error = own.report.error;
-      return own.report.ok ? std::optional<mcp::Indexed>(mcp::Indexed{own.root, own.snapshot, ""}) : std::nullopt;
+      return own.report.ok ? std::optional<mcp::Indexed>(mcp::Indexed{own.root, own.snapshot, "", "", true}) : std::nullopt;
     });
   });
   server.serve(
@@ -726,6 +809,7 @@ int mcp_command(World& world, const std::vector<std::string_view>& args) {
         if (pending && calls) calls->record(*pending);
         pending.reset();
         if (last) fold(world, *last->store);
+        others.after_answer();
         upgrade.after_answer(!stream.waiting() && !warmup.running(), mcp::write_json(server.state()));
       },
       // Between messages, so that an install is taken up at the next quiet moment, not on a call.
@@ -774,7 +858,7 @@ constexpr const char* kBriefUsage =
     "under the definitions they are in; those through a base type or matched by name only are\n"
     "counted. A name with several definitions lists them; Session::open or --path narrows it.\n";
 
-int brief_command(World& world, const std::vector<std::string_view>& args, mcp::CallEntry& call) {
+int brief_command(World& world, const std::vector<std::string_view>& args, std::string_view named_root, mcp::CallEntry& call) {
   query::BriefRequest request;
   std::vector<std::string_view> positional;
   std::vector<std::string_view> paths;
@@ -804,9 +888,9 @@ int brief_command(World& world, const std::vector<std::string_view>& args, mcp::
 
   Refreshed r;
   call.exit = 1;
-  if (!refresh(world, r)) return 2;
+  if (!refresh(world, r, named_root)) return 2;
   call.root = r.root;
-  const std::string cwd = world.environment.current_directory();
+  const std::string cwd = base_of(world, r);
   for (const auto p : paths) {
     const auto filter = query::relative_filter(r.root, cwd, p);
     if (!filter) {
@@ -825,7 +909,7 @@ int brief_command(World& world, const std::vector<std::string_view>& args, mcp::
     std::fprintf(stderr, "argus brief: %s\n", outcome.error.c_str());
     return 2;
   }
-  print(outcome.text);
+  print(heading(r) + outcome.text);
   call.exit = 0;
   call.bytes = outcome.text.size();
   call.marks = mcp::marks_of(outcome) | (r.report.ok ? 0u : unsigned{mcp::mark_stale});
@@ -873,7 +957,11 @@ constexpr const char* kUsage =
     "  statusline     a status line for Claude Code: the index and the session's calls\n"
     "  setup claude   register with Claude Code: the tools, the status line, /argus; --remove undoes it\n"
     "\n"
-    "  --version      print the version\n";
+    "  --version      print the version\n"
+    "\n"
+    "map, find, show, brief, refs and grep take --root <path | tree>: answer from another tree, a\n"
+    "path or a name from config.yaml's trees, inside the project or a prefix of its allow:. Paths\n"
+    "are then from that tree's top.\n";
 
 }  // namespace
 
@@ -891,7 +979,7 @@ int main(int argc, char** argv) {
   if (args[0] == "mcp") return mcp_command(world, args);
   if (args[0] == "statusline") return statusline_command(world);
   if (args[0] == "index" || args[0] == "status") return status_command(world, std::vector<std::string_view>(args.begin() + 1, args.end()));
-  using Verb = int (*)(World&, const std::vector<std::string_view>&, mcp::CallEntry&);
+  using Verb = int (*)(World&, const std::vector<std::string_view>&, std::string_view, mcp::CallEntry&);
   const std::pair<std::string_view, Verb> verbs[] = {{"grep", grep_command}, {"map", map_command},     {"find", find_command},
                                                      {"show", show_command}, {"brief", brief_command}, {"refs", refs_command}};
   for (const auto& [verb, run] : verbs) {
@@ -900,7 +988,27 @@ int main(int argc, char** argv) {
     mcp::CallEntry call;
     call.exit = 2;
     const auto began = world.clock.steady();
-    const int status = run(world, words, call);
+    // --root is every verb's, so it is taken here, before the verb reads the rest.
+    std::vector<std::string_view> rest;
+    std::string_view named_root;
+    bool options = true;
+    int status = -1;
+    for (std::size_t i = 0; i < words.size(); ++i) {
+      if (options && words[i] == "--") options = false;
+      if (options && words[i] == "--root") {
+        if (i + 1 >= words.size() || words[i + 1].empty()) {
+          std::fprintf(stderr, "argus %.*s: --root takes a path or the name of a tree\n", static_cast<int>(verb.size()), verb.data());
+          status = 2;
+          break;
+        }
+        named_root = words[++i];
+      } else if (options && words[i].starts_with("--root=")) {
+        named_root = words[i].substr(7);
+      } else {
+        rest.push_back(words[i]);
+      }
+    }
+    if (status < 0) status = run(world, rest, named_root, call);
     call.ms = std::chrono::duration_cast<std::chrono::milliseconds>(world.clock.steady() - began).count();
     call.wall = world.clock.wall_seconds();
     call.session = world.environment.variable("CLAUDE_CODE_SESSION_ID").value_or("");

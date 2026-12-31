@@ -24,6 +24,7 @@ namespace argus::mcp {
 namespace {
 
 const std::string kRoot = "/w/r";
+const std::string kOther = "/w/o";
 
 struct World {
   test::FakeFiles files;
@@ -35,14 +36,33 @@ struct World {
   test::InlineExecutor executor;
   index::Indexer indexer{
       files, file_set, store, executor, [this](std::size_t, core::Language l, std::string_view s) { return parser.parse(l, s); }, port::Logger(log, "index")};
+  // Another tree, which a call names by `root`.
+  store::Store other_store{files, "/cache/argus/o", kOther};
+  index::Indexer other_indexer{files,
+                               file_set,
+                               other_store,
+                               executor,
+                               [this](std::size_t, core::Language l, std::string_view s) { return parser.parse(l, s); },
+                               port::Logger(log, "index")};
   int refreshes = 0;
   std::string stale;
   bool unavailable = false;
+  std::vector<std::string> roots_asked;
   // The session runs in net/, as Claude does in a subdirectory of the project.
-  Tools tools{files, kRoot + "/net", [this](std::string& error) -> std::optional<Indexed> {
+  Tools tools{files, kRoot + "/net", [this](std::string_view root, std::string& error) -> std::optional<Indexed> {
                 ++refreshes;
+                roots_asked.emplace_back(root);
                 if (unavailable) {
                   error = "HOME is not set, so there is nowhere to keep the index";
+                  return std::nullopt;
+                }
+                if (root == "/w/o" || root == "other") {
+                  const auto report = other_indexer.refresh(kOther, {});
+                  EXPECT_TRUE(report.ok) << report.error;
+                  return Indexed{kOther, other_store.snapshot(), "", "main 1234567", false};
+                }
+                if (!root.empty()) {
+                  error = std::string(root) + " is outside the session's root";
                   return std::nullopt;
                 }
                 const auto report = indexer.refresh(kRoot, {});
@@ -68,6 +88,13 @@ struct World {
               "}\n"
               "}  // namespace net\n");
     files.put(kRoot + "/app/main.py", "import os\n\ndef main():\n    return os.getcwd()\n");
+    files.put(kOther + "/lib/pool.h", "#pragma once\nnamespace pool {\n// Workers.\nclass Pool {\n public:\n  bool open(int n);\n};\n}  // namespace pool\n");
+    files.put(kOther + "/lib/use.cpp", "#include \"pool.h\"\nbool start(pool::Pool& p) {\n  return p.open(4);\n}\n");
+  }
+
+  const store::Snapshot& other_snapshot() {
+    other_indexer.refresh(kOther, {});
+    return *other_store.snapshot();
   }
 
   const store::Snapshot& snapshot() {
@@ -232,6 +259,58 @@ TEST(McpTools, MarksWhatAnAnswerWas) {
   w.stale = "the disk is full";
   EXPECT_EQ(w.answer("find", R"({"name":"nothing_by_this_name"})").marks, unsigned{mark_empty | mark_stale});
   EXPECT_EQ(w.answer("find", R"({"name":"Session"})").marks, unsigned{mark_stale});
+}
+
+// A call may name another tree by `root`: it is answered from that tree's index, its paths from
+// that tree's top, and its first line says which tree and at what HEAD.
+TEST(McpTools, AnotherRootIsAnsweredFromItsOwnIndexAndSaysSo) {
+  World w;
+  const store::Snapshot& snap = w.other_snapshot();
+  const std::string head = "root /w/o at main 1234567\n";
+  const auto same = [](const ToolResult& got, const std::string& want) {
+    EXPECT_FALSE(got.error) << got.text;
+    EXPECT_EQ(got.text, want);
+    EXPECT_EQ(got.root, kOther);
+  };
+  same(w.answer("map", R"({"root":"/w/o"})"), head + query::map(w.files, kOther, snap, {}).text);
+  same(w.answer("map", R"({"root":"other","path":"lib/pool.h"})"), head + query::map(w.files, kOther, snap, {.path = "lib/pool.h"}).text);
+  same(w.answer("find", R"({"root":"/w/o","name":"open","path":"lib"})"), head + query::find(snap, {.name = "open", .paths = {"lib"}}).text);
+  same(w.answer("show", R"({"root":"/w/o","target":"lib/pool.h:3-6"})"), head + query::show(w.files, kOther, snap, {.target = "lib/pool.h:3-6"}).text);
+  same(w.answer("brief", R"({"root":"/w/o","name":"Pool::open"})"), head + query::brief(w.files, kOther, snap, {.name = "Pool::open"}).text);
+  same(w.answer("refs", R"({"root":"/w/o","target":"Pool::open","kind":"callers"})"),
+       head + query::refs(w.files, kOther, snap, {.target = "Pool::open", .kind = query::RefsKind::callers}).text);
+  same(w.answer("refs", R"({"root":"/w/o","target":"lib/pool.h","kind":"includes"})"),
+       head + query::refs(w.files, kOther, snap, {.target = "lib/pool.h", .kind = query::RefsKind::includes}).text);
+  // grep with no path searches the whole tree named, not the session's directory within it.
+  same(w.answer("grep", R"({"root":"/w/o","pattern":"open"})"), head + query::grep(w.files, kOther, snap, {.pattern = "open"}).text);
+  EXPECT_EQ(w.roots_asked.front(), "/w/o");
+  EXPECT_EQ(w.roots_asked[1], "other");
+}
+
+TEST(McpTools, TheSessionsOwnRootSaysNothingOfItself) {
+  World w;
+  const ToolResult own = w.answer("find", R"({"name":"open"})");
+  EXPECT_EQ(own.text.find("root "), std::string::npos) << own.text;
+  EXPECT_EQ(own.root, kRoot);
+  EXPECT_EQ(w.roots_asked, (std::vector<std::string>{""}));
+}
+
+TEST(McpTools, ARootThatCannotBeTakenIsAToolErrorSayingWhy) {
+  World w;
+  const ToolResult far = w.answer("find", R"({"root":"/elsewhere","name":"open"})");
+  EXPECT_TRUE(far.error);
+  EXPECT_NE(far.text.find("/elsewhere is outside"), std::string::npos) << far.text;
+  w.refused("find", R"({"root":7,"name":"open"})");
+  const ToolResult outside = w.answer("map", R"({"root":"/w/o","path":"../r"})");
+  EXPECT_TRUE(outside.error);
+  EXPECT_NE(outside.text.find("outside /w/o"), std::string::npos) << outside.text;
+}
+
+TEST(McpTools, EveryToolTakesARoot) {
+  const Json list = tool_list();
+  for (const Json& tool : list.items()) {
+    EXPECT_NE(tool.find("inputSchema")->find("properties")->find("root"), nullptr) << tool.find("name")->text();
+  }
 }
 
 }  // namespace
