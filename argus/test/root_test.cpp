@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include "argus/test/fakes/fake_files.h"
+#include "argus/test/fakes/fakes.h"
 
 namespace argus::index {
 namespace {
@@ -17,6 +18,7 @@ namespace {
 // A session in /w/devroot/app/src, whose root is /w/devroot/app, beside other repositories.
 struct Rig {
   test::FakeFiles files;
+  test::FakeProcess process;  // git is not scripted unless a test says: it does not start
   Config config;
   const std::string cwd = "/w/devroot/app/src";
   const std::string session = "/w/devroot/app";
@@ -33,7 +35,9 @@ struct Rig {
     files.put("/w/devroot/other/README", "hello\n");
   }
 
-  std::optional<std::string> resolve(std::string_view requested, std::string& error) { return resolve_root(files, config, cwd, session, requested, error); }
+  std::optional<std::string> resolve(std::string_view requested, std::string& error) {
+    return resolve_root(files, process, config, cwd, session, requested, error);
+  }
 };
 
 TEST(ResolveRoot, APathGoesToTheTopOfItsWorkTree) {
@@ -43,6 +47,43 @@ TEST(ResolveRoot, APathGoesToTheTopOfItsWorkTree) {
   EXPECT_EQ(rig.resolve("/w/devroot/other/src/deep", error), "/w/devroot/other") << error;
   EXPECT_EQ(rig.resolve("/w/devroot/other/", error), "/w/devroot/other") << error;
   EXPECT_EQ(rig.resolve("/w/devroot/app/trees/feature/lib", error), "/w/devroot/app/trees/feature") << error;
+}
+
+// A directory the work tree above it ignores is in no work tree: it is its own root, as a
+// directory under no `.git` is, and is never answered from the tree around it (Macha's extract
+// under build/scratch, answered from the main checkout in 0.1.11).
+TEST(ResolveRoot, ADirectoryItsWorkTreeIgnoresIsItsOwnRoot) {
+  Rig rig;
+  rig.files.make_directories("/w/devroot/app/build/scratch/extract/lib");
+  rig.process.answer("git check-ignore -q -- /w/devroot/app/build/scratch/extract", "", 0);
+  std::string error;
+  EXPECT_EQ(rig.resolve("/w/devroot/app/build/scratch/extract", error), "/w/devroot/app/build/scratch/extract") << error;
+  EXPECT_EQ(rig.resolve("../build/scratch/extract/", error), "/w/devroot/app/build/scratch/extract") << error;
+  ASSERT_FALSE(rig.process.calls.empty());
+  EXPECT_EQ(rig.process.calls.front(), "/w/devroot/app: git check-ignore -q -- /w/devroot/app/build/scratch/extract");
+}
+
+// A directory its work tree holds still goes to the top, and so does one git cannot speak of.
+TEST(ResolveRoot, ADirectoryItsWorkTreeHoldsGoesToTheTop) {
+  Rig rig;
+  rig.process.answer("git check-ignore -q -- /w/devroot/app/src", "", 1);
+  std::string error;
+  EXPECT_EQ(rig.resolve("/w/devroot/app/src", error), "/w/devroot/app") << error;
+  rig.files.make_directories("/w/devroot/app/docs");
+  EXPECT_EQ(rig.resolve("/w/devroot/app/docs", error), "/w/devroot/app") << error;  // git does not start
+  rig.process.answer("git check-ignore -q -- /w/devroot/app/docs", "", 128, "fatal: not a git repository");
+  EXPECT_EQ(rig.resolve("/w/devroot/app/docs", error), "/w/devroot/app") << error;
+}
+
+// The top of a work tree, and a directory under no work tree, are taken without asking git.
+TEST(ResolveRoot, ATopIsTakenWithoutAskingGit) {
+  Rig rig;
+  rig.config.allow = {"/w/devroot", "/plain"};
+  rig.files.make_directories("/plain/tree/src");
+  std::string error;
+  EXPECT_EQ(rig.resolve("/w/devroot/other", error), "/w/devroot/other") << error;
+  EXPECT_EQ(rig.resolve("/plain/tree/src", error), "/plain/tree/src") << error;
+  EXPECT_TRUE(rig.process.calls.empty());
 }
 
 TEST(ResolveRoot, ARelativePathIsFromTheSessionsDirectory) {

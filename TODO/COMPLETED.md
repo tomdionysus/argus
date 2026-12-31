@@ -3,6 +3,22 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.1.12: a root its work tree ignores (2026-12-31)
+
+472 of 472. A wrong answer in 0.1.11, reported by Macha within the hour:
+`find name=LiveChannelsApi root=<macha>/build/scratch/ch-tree`, a `git
+archive` extract with no `.git` in an ignored directory of the session's
+tree, was answered from the session's own checkout, with no line naming a
+root. `index::resolve_root` sent every path to the nearest `.git` above
+it. It now asks git (`check-ignore -q`, five seconds at most, through
+`port::Process`) whether the work tree ignores the path: if so the
+directory is its own root, walked as a plain directory, and the answer's
+first line names it; a directory the tree holds, or one git cannot speak
+of, goes to the top as before. Checked on Macha's tree by hand: the
+extract's constructor (`const TimeSource& time`), not the checkout's.
+`ResolveRoot.ADirectoryItsWorkTreeIgnoresIsItsOwnRoot`,
+`ADirectoryItsWorkTreeHoldsGoesToTheTop`, `ATopIsTakenWithoutAskingGit`.
+
 ## 0.1.11: roots, (b), small items, bounded upgrade checks, Tenkai's Scene (2026-12-31)
 
 469 of 469. Released from the old line on Tom's word ("Yes, release as

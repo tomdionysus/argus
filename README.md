@@ -424,7 +424,9 @@ Each tool takes `root`, and each command `--root <path | tree>`, to
 answer from another tree: a path, absolute or from the session's
 directory, which goes to the top of its git work tree (a worktree
 counts), or the name of a tree in `trees:`, taken as the directory it
-names. A root inside the session's own (its worktrees) is always taken;
+names. A directory its work tree ignores (an extract under `build/`,
+say) is in no work tree and is its own root, as a directory under no
+`.git` is. A root inside the session's own (its worktrees) is always taken;
 any other must lie inside a prefix of `allow:`, links resolved first,
 and is refused otherwise. The answer's paths, and its `path` filters,
 are then from that tree's top, and its first line names the root and

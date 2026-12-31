@@ -136,7 +136,7 @@ bool refresh(World& world, Refreshed& out, std::string_view named, std::string& 
   out.root = own;
   out.session = true;
   if (!named.empty()) {
-    const auto chosen = index::resolve_root(world.files, *config, cwd, own, named, error);
+    const auto chosen = index::resolve_root(world.files, world.process, *config, cwd, own, named, error);
     if (!chosen) return false;
     if (*chosen != world.files.real_path(own).value_or(own)) {
       out.root = *chosen;
@@ -756,7 +756,7 @@ int mcp_command(World& world, const std::vector<std::string_view>& args) {
     }
     const auto config = load_config(world, *where, error);
     if (!config) return std::nullopt;
-    const auto chosen = index::resolve_root(world.files, *config, cwd, root, named, error);
+    const auto chosen = index::resolve_root(world.files, world.process, *config, cwd, root, named, error);
     if (!chosen) return std::nullopt;
     if (*chosen == world.files.real_path(root).value_or(root)) return warmup.refresh(error);
     return others.refresh(*chosen, error);

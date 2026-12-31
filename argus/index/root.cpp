@@ -69,8 +69,8 @@ std::string ref_hash(port::Files& files, const std::string& git_dir, const std::
 
 }  // namespace
 
-std::optional<std::string> resolve_root(port::Files& files, const Config& config, const std::string& cwd, const std::string& session_root,
-                                        std::string_view requested, std::string& error) {
+std::optional<std::string> resolve_root(port::Files& files, port::Process& process, const Config& config, const std::string& cwd,
+                                        const std::string& session_root, std::string_view requested, std::string& error) {
   if (requested.empty()) {
     error = "root is empty: give a path or the name of a tree";
     return std::nullopt;
@@ -89,8 +89,14 @@ std::optional<std::string> resolve_root(port::Files& files, const Config& config
     error = said + " is a file, not a directory";
     return std::nullopt;
   }
-  // A tree is the directory it names; a path goes to the top of its work tree.
-  const std::string root = named ? *real : find_root(files, *real);
+  // A tree is the directory it names; a path goes to the top of its work tree, unless that work
+  // tree ignores it: then it is in none, and answering from the tree around it would answer from
+  // files it does not hold. When git cannot say, the path goes to the top.
+  std::string root = named ? *real : find_root(files, *real);
+  if (!named && root != *real) {
+    const port::ProcessResult ignored = process.run({"git", "check-ignore", "-q", "--", *real}, root, ignore_deadline, 0);
+    if (ignored.started && !ignored.timed_out && ignored.status == 0) root = *real;
+  }
 
   const std::string own = resolved(files, session_root);
   if (within(root, own)) return root;
