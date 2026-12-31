@@ -156,8 +156,10 @@ constexpr const char* kGrepUsage =
     "usage: argus grep [options] <pattern> [path...]\n"
     "\n"
     "  -i             ignore ASCII case\n"
-    "  -F             the pattern is a string, not a regular expression\n"
-    "  -C <n>         show n lines of context around each match\n"
+    "  -F, --literal  the pattern is a string, not a regular expression\n"
+    "  -C, --context <n>\n"
+    "                 show n lines of context around each match\n"
+    "  -A, -B <n>     taken as -C: context is shown on both sides, the wider if both are given\n"
     "  -n             accepted and ignored: every line is numbered\n"
     "  --path <path>  only under this path or glob, as a path after the pattern; may be repeated\n"
     "  --lang <name>  only files of this language (c, cpp, javascript, typescript, tsx, rust,\n"
@@ -194,17 +196,21 @@ int grep_command(World& world, const std::vector<std::string_view>& args, mcp::C
       return 0;
     } else if (a == "-i") {
       request.ignore_case = true;
-    } else if (a == "-F") {
+    } else if (a == "-F" || a == "--literal") {
       request.literal = true;
     } else if (a == "-n") {
       // grep's habit; every line is numbered already.
     } else if (a == "--path") {
       if (!has_value) return usage("--path takes a path");
       named_paths.push_back(args[++i]);
-    } else if (a.starts_with("-C") && a.size() > 2) {
-      if (!number(a.substr(2), request.context)) return usage("-C takes a number of lines");
-    } else if (a == "-C") {
-      if (!has_value || !number(args[++i], request.context)) return usage("-C takes a number of lines");
+    } else if ((a.starts_with("-C") || a.starts_with("-A") || a.starts_with("-B")) && a.size() > 2) {
+      std::size_t n = 0;
+      if (!number(a.substr(2), n)) return usage("-C, -A and -B take a number of lines");
+      request.context = a[1] == 'C' ? n : std::max(request.context, n);
+    } else if (a == "-C" || a == "--context" || a == "-A" || a == "-B") {
+      std::size_t n = 0;
+      if (!has_value || !number(args[++i], n)) return usage("-C, --context, -A and -B take a number of lines");
+      request.context = a == "-C" || a == "--context" ? n : std::max(request.context, n);
     } else if (a == "--budget") {
       if (!has_value || !number(args[++i], request.budget)) return usage("--budget takes a number of tokens");
     } else if (a == "--lang") {

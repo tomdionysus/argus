@@ -102,6 +102,29 @@ TEST_F(SystemFilesTest, GrepTakesPathAndN) {
   EXPECT_EQ(result.out.find("a/one.txt"), std::string::npos) << result.out;
 }
 
+// grep on the command line takes the options as the MCP tool names them, `--literal` and
+// `--context` (Ilmarinen, Dagda), and grep's `-A` and `-B`, read as context on both sides
+// (Forest Quest).
+TEST_F(SystemFilesTest, GrepTakesTheToolsNamesAndAB) {
+  fs::create_directories(_root + "/tree");
+  _files.write_atomic(_root + "/tree/a.txt", "one\ntwo\ninfo(x)\nfour\nfive\n");
+  SystemProcess process;
+  const auto run = [&](const std::string& args) {
+    return process.run({"sh", "-c", "cd \"$1/tree\" && git init -q && HOME=\"$1\" exec \"$2\" grep " + args, "sh", _root, ARGUS_BINARY}, _root,
+                       std::chrono::milliseconds(20000), 4096);
+  };
+  const auto literal = run("--literal 'info('");
+  EXPECT_EQ(literal.status, 0) << literal.err;
+  EXPECT_EQ(literal.out, run("-F 'info('").out);
+  const auto context = run("--context 1 four");
+  EXPECT_EQ(context.status, 0) << context.err;
+  EXPECT_EQ(context.out, run("-C 1 four").out);
+  EXPECT_EQ(run("-A 1 four").out, context.out);
+  EXPECT_EQ(run("-B1 four").out, context.out);
+  EXPECT_EQ(run("-A 1 -B 2 four").out, run("-C 2 four").out) << "the wider of the two";
+  EXPECT_EQ(run("--context x four").status, 2);
+}
+
 // refs on the command line takes the kind as the MCP tool names it, `--kind callers`, as well as
 // the leading word (Tenkai); one kind, given once.
 TEST_F(SystemFilesTest, RefsTakesKindAsTheToolNamesIt) {

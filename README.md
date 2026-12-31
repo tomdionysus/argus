@@ -156,7 +156,7 @@ or `node_modules`. A test: under `test`, `tests`, `testing`, `__tests__`,
 `*_unittest`, `*.test.*`, `*.spec.*` or `conftest`.
 
 ```
-argus grep [-i] [-F] [-C n] [--lang name] [--budget tokens] <pattern> [path...]
+argus grep [-i] [-F] [-C n] [--path p] [--lang name] [--budget tokens] <pattern> [path...]
 ```
 
 `grep` refreshes the index, reads only the files its trigrams admit, and
@@ -166,8 +166,10 @@ Paths and globs narrow it; with none it covers the directory it runs in.
 The pattern is an extended regular expression, in which `|` is
 alternation. A `\|` is a literal bar, as in an extended regular
 expression. When the literal finds nothing, the pattern is read again as a
-basic one, with `\|` as alternation, and the answer says so. `-F` takes
-the pattern as plain text.
+basic one, with `\|` as alternation, and the answer says so. `-F` (or
+`--literal`, as the MCP tool names it) takes the pattern as plain text.
+`-C n` (or `--context n`) shows n lines around each match; grep's `-A` and
+`-B` are taken as `-C`, since context is always shown on both sides.
 
 ```
 argus map [--budget tokens] [file | directory]
