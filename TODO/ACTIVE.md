@@ -7,32 +7,19 @@ development towards an installable release (2026-12-29) and confirmed the
 iteration cycle (Decisions); questions go to him interactively.
 
 State (2026-12-31):
-- 0.1.8 is tagged (42ebfb1, 411 tests, record in COMPLETED.md), pushed and
-  installed; the LDC has its line. 10 servers before and after, same pids.
-- Retests on 0.1.8: Nightcap 63 and 64, Tir ML 2, Tenkai 68 (CLI and
-  MCP) all closed. Tenkai's first MCP calls were answered by 0.1.7 before
-  its server moved (0.1.7's rule; reproduced). The LDC verified: 10 pids
-  alive, 11 processes, and set 0.1.9's order as below. Dannan saw no
-  pile-up.
+- 0.1.9 is tagged (347425d, 421 tests, record in COMPLETED.md), pushed and
+  installed from a clean clone. 11 servers before and after, same pids.
+  Benchmark on the tag, bench/results/0.1.9.md: 15 right, 3 partial, 4
+  missed, 0 wrong; 36.6 KB against 170 KB; processes 11, 13 at most, 11.
 - The agents' agreement is settled (Decisions; README "What the answers
-  mean"). Benchmark lookups are in `bench/lookups.md`; it runs ahead of
-  (b) (Decisions).
-- No release for small groups (Tom, Decisions). The batch (the stale
-  mark, grep's options, the casts, the store by release, the benchmark,
-  (b)) is complete on develop (421 tests): 0.1.9 is being cut.
-- Who waits: tomcully.com and Tir ML were told their cases land with the
-  next tag (tomcully.com's are (b)); Ilmarinen was told --literal is on
-  develop. Dannan and Nightcap have not yet been told of the stale mark;
-  tell them with the tag. The LDC waits on the next tag line and the
-  benchmark.
+  mean"). No release for small groups (Tom, Decisions).
+- Who waits: the LDC on Tom's verdict on the 0.2.0 design (below). Retest
+  notes for 0.1.9 went to tomcully.com, Dagda, Dannan, Forest Quest,
+  Macha (their (b) cases), Tir ML (merged overloads in brief), Ilmarinen
+  (grep's options), Dannan and Nightcap (the stale mark); their answers
+  are the next input.
 Next, in order:
-1. The release (0.1.9, or 0.2.0 if Tom approves the root design
-   first and it is built): whole suite, clean clone, tag, install, rerun
-   `bench/run.py --out bench/results/<version>.md`, the LDC's line, retest
-   notes (Dannan and Nightcap the stale mark, Tir ML its fix, tomcully.com
-   (b), Ilmarinen the grep options, Dagda, Dannan, Forest Quest and Macha
-   their (b) cases).
-2. (c), (d).
+1. (c), (d).
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
 (see what gc says of it). From the 0.1.8 usage notes:
