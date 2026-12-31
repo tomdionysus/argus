@@ -22,8 +22,14 @@ Next, in order:
    Felled::restore; Ilmarinen's grep options. Macha's LiveApi::handle came
    from its server before the move; the 0.1.9 CLI resolves service.cpp:271.
    Two servers (Ilmarinen's, Dagda's) run a build older than the idle
-   tick, so they move only after their session's next calls: no hang. Open,
-   new, under (b):
+   tick, so they move only after their session's next calls: no hang.
+   WRONG, fixed on develop (422 tests): a field's type was read from the
+   first type of the name in any file, so each test's anonymous-namespace
+   `struct Rig { X api; }` took one file's X (Macha: test_live_channels_
+   api.cpp:92 and test_recordings_api.cpp:134 resolved to LiveApi::handle).
+   The use's own file's type is meant; failing that, all must agree.
+   `Refs.AFieldIsReadFromItsOwnFilesType`. Benchmark unchanged, 0 wrong.
+   Open, new, under (b):
    - `auto x = std::make_unique<T>(...)` and `make_shared<T>` type x as
      the smart pointer of T (tomcully.com redis_store_test.cpp:114, Dannan
      net_client_test.cpp:3135).
