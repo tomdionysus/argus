@@ -9,9 +9,10 @@ iteration cycle (Decisions); questions go to him interactively.
 State (2026-12-31):
 - 0.1.10 is tagged (f8fba94, 422 tests), pushed and installed from a clean
   clone, for Macha's wrong `Rig` answer (Decisions). Benchmark on the tag,
-  bench/results/0.1.10.md: 15 right, 3 partial, 4 missed, 0 wrong; 36.7 KB
-  against 170 KB; processes 12 before, 22 at most (the servers' upgrade
-  checks ran with the benchmark), 11 after.
+  bench/results/0.1.10.md, with AthenaSIP 3 added (one type name in
+  several files; the LDC asked; wrong on 0.1.9): 23 lookups, 16 right, 3
+  partial, 4 missed, 0 wrong. On the install the servers' upgrade checks
+  ran with the benchmark: 22 processes at most, 11 after (item 2).
 - Tom approved 0.2.0 ("One 0.2.0", relayed by the LDC, 2026-12-31): the
   root design below, with the allow-list condition, plus everything else
   planned. Its tag is Tom's yes for the minor. Rerun the benchmark at 0.2.0
@@ -42,6 +43,9 @@ Next, in order:
    - `Node a(io, on_still_time(time)), b(io);`: a declarator whose
      arguments hold a call, or the first of several, is not taken as a
      local (Dannan :3369, :3385).
+     The same, Macha on 0.1.10: `LiveChannelsApi off(nullptr,
+     rig.collator, [] { return int64_t{0}; }, rig.time, "node", "e");`
+     (test_live_channels_api.cpp:487) leaves `off.handle` at :491 by name.
    Open, small:
    - refs' "3 more matched by name only" over 2 entries listed, one prism
      line holding two (tomcully.com; prism is 34).
@@ -57,7 +61,16 @@ Next, in order:
    - A member of a type outside the index (`context.stop()`, an
      io_context) is "left out", not "by name only" (Dannan): (c).
 2. 0.2.0, in order: the root argument and `allow:` (the design below),
-   then `trees:`; the open (b) and small items of item 1; then (c), (d).
+   then `trees:`; the open (b) and small items of item 1; the upgrade
+   checks bounded (below); then (c), (d).
+   - Upgrade checks (the LDC, 0.1.10): every server checks a new binary
+     at once (`--version`, then `index --background` on its root), so 10
+     servers made 22 processes. Bound it so the peak does not grow with
+     the sessions: one check at a time across servers, under a lock in the
+     cache directory (the store's lock primitive), with the `--version`
+     answer kept there by the binary's identity so the rest skip it; each
+     root's index still runs, one after another. Test with the fakes: N
+     servers, at most one child at a time.
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
 (see what gc says of it). From the 0.1.8 usage notes:

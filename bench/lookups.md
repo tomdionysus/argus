@@ -192,6 +192,23 @@ project and revision so that its answer stays true.
   `std::optional<TrunkFocus>` in an `auto`).
 - 0.1.6: name-only, the right site (gap).
 
+## AthenaSIP 3: one type name in several files
+
+- Project: /Users/tom/devroot/athenasip.
+- Question: who calls `athenasip::push::ApnsPushService::configure`?
+- True answer: tests/push/apns_push_service_test.cpp:95
+  (`Fixture::configure_with`, `service->configure(...)`) and :186
+  (`fixture.service->configure(...)`); through the base PushService,
+  src/cli_check.cpp:61 and src/main.cpp:96. Each push test has its own
+  `struct Fixture` whose `service` is a different class
+  (`std::shared_ptr<ApnsPushService>` at :82, `FcmPushService` at
+  fcm_push_service_test.cpp:108, `WebpushPushService` at
+  webpush_push_service_test.cpp:38), so fcm_push_service_test.cpp:125 and
+  webpush_push_service_test.cpp:46 are not calls of it.
+- 0.1.9: wrong, both resolved to ApnsPushService (the first `Fixture`'s
+  field was taken; Macha's `Rig`, the LDC asked for the lookup). 0.1.10:
+  right.
+
 ## Tir ML 1: a concept, asked in words
 
 - Project: /Users/tom/devroot/tir-ml, worktree build/scratch/search,
