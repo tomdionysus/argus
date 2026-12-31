@@ -10,7 +10,7 @@ date before the answer is given.
 It serves its tools over MCP on stdio, which any agent host can register, and
 the same verbs on the command line, which any agent with a shell can run.
 
-Status: 0.1.8, for macOS and Linux. It serves `map`,
+Status: 0.1.9, for macOS and Linux. It serves `map`,
 `find`, `show`, `brief`, `refs` and `grep`; `history` is not built yet.
 
 ## Install it and use it with Claude Code
@@ -384,7 +384,7 @@ each group, which running servers pick up with no restart.
 
 The index of a root (the nearest git root, or the directory itself) lives in
 `$XDG_CACHE_HOME/argus/` or `~/.cache/argus/`, one directory per root
-under a directory for the index format and the release (`f1.1.5-0.1.9/`);
+under a directory for the index format and the release (`f1.1.6-0.1.9/`);
 nothing is written into the repository. Every release starts a new one,
 so no change in how a release reads the code can leave it answering from
 another's parses, and servers of two versions on one tree each keep their

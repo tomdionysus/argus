@@ -17,80 +17,22 @@ State (2026-12-31):
 - The agents' agreement is settled (Decisions; README "What the answers
   mean"). Benchmark lookups are in `bench/lookups.md`; it runs ahead of
   (b) (Decisions).
-- No release for small groups (Tom, Decisions). Items 1 to 3 and (b)
-  are all on develop: the release is next.
+- No release for small groups (Tom, Decisions). The batch (the stale
+  mark, grep's options, the casts, the store by release, the benchmark,
+  (b)) is complete on develop (421 tests): 0.1.9 is being cut.
 - Who waits: tomcully.com and Tir ML were told their cases land with the
   next tag (tomcully.com's are (b)); Ilmarinen was told --literal is on
   develop. Dannan and Nightcap have not yet been told of the stale mark;
   tell them with the tag. The LDC waits on the next tag line and the
   benchmark.
-Next, in order, all on develop until the release:
-1. Done on develop (412 tests): brief gives merged overloads' calls each
-   their own section, and a call of the merged name says "one of N
-   overloads", the use's file first (Tir ML (a), split_words).
-2. Done on develop (417 tests): an answer from a binary about to be
-   replaced starts "argus X answered; argus Y is installed and takes over
-   shortly"; no other answer carries a version (Tom's "Only when it
-   differs", applied to Dannan's ask). Also done: grep `--literal`,
-   `--context`, `-A`/`-B` (Ilmarinen, Dagda, Forest Quest); the C++ casts
-   and typeid are no longer calls (Nightcap 66), which changes stored
-   parses without a structure raise: item 3 must land before the release.
-3. Done on develop (418 tests): the store is `f1.1.5-<release>/`; gc
-   removes an older format's directory once empty (the filed f1.1.1 to
-   f1.1.4). Develop builds share their release's directory, as before.
-4. In progress: the benchmark (I1) from `bench/lookups.md`, run on
-   develop for the baseline. Trees are pinned and extracted by
-   `git archive` (read-only on the projects) into build/bench/trees/:
-   dagda-c067b315, dannan-d42b7590 (Dannan and Ilmarinen 1),
-   tenkai-dd1c64f, macha-156bbe89, ilmarinen-7cfb6c7 (wt-plugin),
-   forestquest-1acaea3, tomcully.com-48eb43a, nightcap_example-b5f2fe3,
-   athenasip-b69700d, tir-ml-6169806. All 22 true answers are checked by
-   grep (never by Argus) and written into bench/cases.json (Macha 1 moved
-   to service.cpp:264; Forest Quest 2's test hits are :66 and :146, the
-   fixture's own `k.tend` calls are not Groundkeeper's). bench/run.py is
-   written (isolated XDG_CACHE_HOME under build/bench, cold index per
-   tree, then each lookup and its grep-and-Read route: time, bytes,
-   verdict right/partial/miss/wrong, argus processes before, peak and
-   after). Baseline on develop, bench/results/0.1.8-develop.md: 22
-   lookups, 8 right, 8 partial, 6 missed, 0 wrong; 37 KB against 170 KB
-   for grep and Read (about 9.3k and 42.5k tokens); argus processes 11
-   before, 13 at most, 11 after. Every partial and miss is a recorded gap
-   or a cut by the default budget (Forest Quest 1, tomcully.com 1, Macha
-   1, Dannan 2). Forest Quest 1's truth gained restored.cpp:643
-   (`Felled&`). Rerun with every tag: `bench/run.py --out
-   bench/results/<version>.md`. The LDC accepted the baseline and checked
-   that every budget cut says so. The 0.2.0 design (below) is with the
-   LDC for Tom.
-5. Done on develop (421 tests): (b), receiver chains. In C and C++ the
-   walk records a receiver as a chain (core/model.h, OccurrenceForm::member):
-   a root (a name, `this`, `@<declared type>`, a call such as
-   `shared_from_this()`), then `.m` or `->m` steps, each with `()` or `[]`;
-   one plain root is recorded as before. `auto` locals, `[x = e]` captures
-   and range-for elements take their initialiser's chain. The resolver
-   (Resolver::chain_type) follows it through fields' declared types,
-   methods' and free functions' return types, `lang::element_type` (a
-   container's first argument, a pointer's pointee, never a map's) and
-   smart pointers; a chain it cannot follow falls back to its last step's
-   `.m` rule. Also: `T x(a, b);` in a body, with bare names as arguments,
-   is a local (the most vexing parse; Forest Quest's `game::Felled
-   felled(land)`). Structure version 5 to 6, pin re-pinned with a chain
-   in the sample. Tests: Refs.ResolvesThroughAReceiverChain,
-   Lang.TheTypeOfAnElement, Lang.AVariableBuiltFromNamesIsALocal; three
-   AUseSaysHowItWasWritten lines moved to the design (`make()` roots, the
-   `@Session` then `._next` chain). bench/run.py now clears its cache so
-   every run indexes cold (a store of the same structure version from an
-   earlier develop build was reused). Benchmark on develop
-   (build/bench/b-develop.md): 15 right, 3 partial, 4 missed, 0 wrong,
-   from 8, 8, 6, 0; every (b) case is right. Left: Dagda 2 (budget cut),
-   Tenkai 1 and 2, Macha 2, Ilmarinen 2 (TS generic), AthenaSIP 1 (Lua)
-   and 2 (template substitution).
-6. Next: the release (0.1.9, or 0.2.0 if Tom approves the root design
+Next, in order:
+1. The release (0.1.9, or 0.2.0 if Tom approves the root design
    first and it is built): whole suite, clean clone, tag, install, rerun
    `bench/run.py --out bench/results/<version>.md`, the LDC's line, retest
    notes (Dannan and Nightcap the stale mark, Tir ML its fix, tomcully.com
    (b), Ilmarinen the grep options, Dagda, Dannan, Forest Quest and Macha
    their (b) cases).
-7. (c), (d).
+2. (c), (d).
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
 (see what gc says of it). From the 0.1.8 usage notes:

@@ -3,6 +3,34 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.1.9: receiver chains, the stale mark, grep's options, the store by release, the benchmark (2026-12-31)
+
+Batched (Tom: no release for a small group). 421 of 421.
+
+- (b), receiver chains: in C and C++ a receiver is recorded as its chain and
+  followed through fields' declared types, methods' and functions' return
+  types, a container's element, smart pointers, `auto` locals, `[x = e]`
+  captures and range-for elements; a chain not followed falls back to its
+  last step's old rule. `T x(a, b)` in a body with bare names is a local.
+  Structure version 6. `Refs.ResolvesThroughAReceiverChain`,
+  `Lang.TheTypeOfAnElement`, `Lang.AVariableBuiltFromNamesIsALocal`.
+- brief gives merged overloads' calls each their own section, and a call of
+  the merged name says "one of N overloads", the use's file first (Tir ML,
+  split_words).
+- An answer from a binary about to be replaced starts "argus X answered;
+  argus Y is installed and takes over shortly"; no other answer carries a
+  version (Dannan; Tom's "Only when it differs").
+- grep takes `--literal`, `--context`, `-A` and `-B` (Ilmarinen, Dagda,
+  Forest Quest).
+- The C++ casts and `typeid` are operators, not calls (Nightcap 66).
+- The store is `f1.1.6-<release>/` (structure 6); gc removes an older
+  format's directory once it is empty.
+- The benchmark (I1): `bench/` holds 22 pinned lookups from ten projects,
+  their true answers checked by grep, and `bench/run.py`, which indexes
+  each tree cold and measures every lookup against its grep-and-Read route,
+  with a process watch. Develop baseline before (b): 8 right, 8 partial, 6
+  missed, 0 wrong. On 0.1.9: see `bench/results/0.1.9.md`.
+
 ## 0.1.8: merged overloads said, module-local declarations, CMake uses, the quiet-moment move (2026-12-30)
 
 Under the iteration cycle. 411 of 411.
