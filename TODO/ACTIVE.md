@@ -30,25 +30,29 @@ State (2026-12-31):
   an evidence class in phase 3.
 
 Next, in order:
-1. The round: 19 of 22 answered and tabulated per question in
-   `TODO/2026-12-31-session-answers.md`, with this session's reading of
-   what it asks of the specification. Not yet in: AthenaSIP Server,
-   Lugh, Mimir; the LDC is asked to nudge them, and to relay one more
-   question to all (Tom asked whether the sessions think probabilistic
-   results will improve quality, speed and token cost; the round did
-   not ask it outright).
-   Add their answers to the table as they come. On Tom's word ("rework
-   the plan to give them what they actually need") the plan has a new
-   section, "Reworked from the sessions' answers", and rewritten phases
-   2 to 6: scope and completeness first, band before number, no
-   calibration per tree, `history` as the proof plugin, `about` as the
-   centre, one `ask` tool. Its four proposals are in the plan's "Open"
-   and are put to Tom.
-2. On Tom's word, phase 0: park the uncommitted work; fix Tenkai's wrong
-   answer and release it alone as 0.1.11 from `main`; tell the sessions
-   what 0.2.0 now is; put `CLAUDE.md`'s changed rules to Tom.
-3. On Tom's word, phase 1: the specification on paper, from the answers.
-   Tom reviews it before any code of the new line is written.
+1. IN PROGRESS, on Tom's word ("Yes, release as 0.1.11"): phase 0.
+   a. Park the six uncommitted files (the unbuilt "outside the index"
+      change) on `feature/outside-index`; develop is then clean at 464.
+   b. Tenkai's wrong answer: in `/Users/tom/devroot/tenkai`,
+      `brief {"name":"Scene","path":["lib/Scene.ts"]}` says "used in: 2
+      references; 125 references to other `Scene`s left out" and "tests:
+      none" while 21 files import lib/Scene.ts (spec/Scene_spec.ts:3).
+      Prove the mechanism, red test first, fix on develop.
+   c. Whole suite green; set the version to 0.1.11 (0.2.0 is kept for
+      the harness); merge develop to main; tag 0.1.11; push; install
+      from a clean clone with `cmake --install`; benchmark with the
+      process watch.
+   d. Notes: Tenkai (retest); every session (0.1.11 answers for a root
+      named in the call, so worktrees work through MCP; what 0.2.0 now
+      is); one line to the LDC.
+   e. Put `CLAUDE.md`'s changed rules to Tom.
+2. The round: 19 of 22 answered the questions and 18 the follow-up,
+   all tabulated in `TODO/2026-12-31-session-answers.md`. Still out:
+   AthenaSIP Server, Lugh, Mimir (both), Dannan (follow-up). Add them
+   as they come.
+3. On Tom's word, phase 1: the specification on paper, from the plan's
+   "Reworked from the sessions' answers" and rulings 13 to 17. Tom
+   reviews it before any code of the new line is written.
 
 Open questions (the plan's "Open"): `argus_tests` as one binary for the
 new line; the name and form of the repository's file.
@@ -483,6 +487,11 @@ Questions for Tom, each with a recommendation:
   - "No lump: rebuild beside it": the old code stays untouched, the
     harness and plugins are new code next to it, and the old code goes in
     one step when the plugins cover it.
+  - after the sessions' answers (quality same 15 of 18, speed slightly
+    better 17, tokens worse or no better 17): develop's built state is
+    released now as 0.1.11 with Tenkai's fix; `history` is the proof
+    plugin; answers show bands only, calibration stays and the sessions
+    are told to send verdicts; a git ref is a scope in 0.2.0.
 
 - 2026-12-31, "only callables for a call" (the LDC's ruling, (c)), mine
   in its detail: a field of a type Argus cannot see into (an alias, a

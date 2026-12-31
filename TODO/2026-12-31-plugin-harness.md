@@ -82,6 +82,17 @@ until each part is moved.
 13. **No lump: rebuild beside it.** The old code stays untouched in the
     tree. The harness and the plugins are built as new code next to it,
     and the old code is deleted in one step when the plugins cover it.
+14. **Release what is built, now.** "Yes, release as 0.1.11": develop's
+    tested state (the root named in the call, and the rest of the 464)
+    with Tenkai's wrong-answer fix, from the old line. This amends
+    ruling 4 for this one release and starts phase 0.
+15. **History is the proof plugin**, in place of JSON (amends 11).
+16. **Bands only, and calibration stays.** "They will do what they're
+    told, to help with calibration. Bands only though." Answers show the
+    evidence class and the band, never a number. The sessions are told
+    to send verdicts, and those feed the calibration that sets each
+    class's band.
+17. **A git ref is a scope in 0.2.0**, beside a root.
 
 ## Reworked from the sessions' answers (2026-12-31)
 
@@ -124,16 +135,18 @@ is no longer the centre of the work.
 
 ### What changes in the design
 
-- **Band first.** Every result carries its evidence class and a band:
+- **Bands only.** Every result carries its evidence class and a band:
   `certain` (use unchecked: exact by construction, or measured at 0.9 or
-  above), `likely`, `possible`. The benchmark's measured share stands
-  beside the band; an unmeasured class says `prior`. No sample sizes
-  unless asked.
-- **No calibration per tree.** The numbers come from the benchmark and
-  ship with the plugin. A session's verdict is a fault report and a new
-  benchmark case, sent with one call (`argus verdict <answer> right |
-  wrong`, no session state); nobody will check answers to feed numbers,
-  and the plan no longer asks them to.
+  above), `likely`, `possible`. No number and no sample size appears in
+  an answer; an unmeasured class says `prior`. The measured table lives
+  with each plugin and in the docs.
+- **Calibration by instruction.** The band of a class is set from its
+  measured share right: the benchmark's cases, and the sessions'
+  verdicts, which the agents' agreement tells them to send whenever
+  they check a result (`argus verdict <answer> right | wrong`, one
+  call, no session state). The harness records verdicts by plugin and
+  class; a class whose share moves across a band's edge changes band at
+  the next release, and a wrong `certain` is a fault at once.
 - **A class may be split by its plugin.** "Name only" ran from 1 in 20
   right to 10 in 10, by language, by how many definitions share the
   name, by arity. `cfamily` and `script` split it on those and each part
@@ -155,7 +168,7 @@ is no longer the centre of the work.
   read from git's objects, and the plugin cannot tell which. So every
   plugin answers at a tag or branch without code of its own. The store
   must reuse what two trees share, or a ref costs a whole index: to be
-  designed in phase 1. (Proposed for 0.2.0.)
+  designed in phase 1. (Ruling 17.)
 - **`about` is the centre.** One name or path, and every enabled plugin
   says what it knows of it: the definition, the tests that reach it, the
   target that compiles it, the sections that name it, the commit that
@@ -174,7 +187,7 @@ is no longer the centre of the work.
 What 0.2.0 must hold is unchanged: the old line goes when the plugins
 cover it. Within that the order follows demand: scope and completeness
 first, in the harness; `history` as the plugin written from the
-specification alone (proposed, in place of `json`); the existing
+specification alone (ruling 15); the existing
 `markdown`, `cmake` and `shell` engines widened to the questions asked
 of them as they move; `yaml`, `json` and the project-kind plugins after
 0.2.0, one release each.
@@ -544,7 +557,7 @@ Gate: Tom reviews the specification. No engine code moves before that.
    plugin's `extract` on the workers and its `build` at publish.
 5. `text`: the first plugin, with its fresh suite. The first retirement
    list is drawn up (see phase 5).
-6. `history` (proposed; `json` by ruling 11 until Tom says): new, from
+6. `history` (ruling 15): new, from
    the specification alone, small at first: what last changed a file or
    a line range, and a file as it stood at a ref. Whatever was awkward
    in writing it is a finding against the specification.
@@ -642,20 +655,10 @@ requirement is gone.
 
 ## Open
 
-1. Tom: the built root argument (and the rest of develop's 464-test
-   state) released from the old line now, with Tenkai's fix, rather than
-   held to 0.2.0. It is what the sessions asked for most. This reopens
-   ruling 4.
-2. Tom: `history` in place of `json` as the plugin written from the
-   specification alone (ruling 11 named JSON).
-3. Tom: the probability as reworked: band, the benchmark's number
-   beside it, no calibration per tree.
-4. Tom: a git ref as scope in 0.2.0.
-5. Tom: `argus_tests` stays one binary for the new line (assumed).
-6. Tom: the name and form of the repository's file.
-7. The three sessions still to answer, and the follow-up asked through
-   the LDC: whether the sessions expect better, same or worse on
-   quality, speed and tokens.
+1. Tom: `argus_tests` stays one binary for the new line (assumed).
+2. Tom: the name and form of the repository's file.
+3. The four sessions still to answer the follow-up or the round:
+   AthenaSIP Server, Lugh, Mimir, and Dannan (follow-up only).
 
 ## Questions for the sessions
 

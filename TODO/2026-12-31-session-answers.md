@@ -197,6 +197,43 @@ list above a threshold; question 5 is 16 for "prior" only.
   built and ships with 0.2.0; a git ref is not.
 - T.O.M.S's ACTIVE.md and Corvus LoRa's HANDOFF still name basemind.
 
+## The follow-up: will probabilities improve the work
+
+Tom asked for the sessions' own view. Sent through the LDC to all 22:
+better, same or worse on (a) quality, (b) speed, (c) tokens, against
+today's marks, and the one change that would help more. 18 answered
+(all of the 19 but Dannan); AthenaSIP Server, Lugh and Mimir not yet.
+
+- **Quality: same, 15.** Better, a little: 3 (LO: a low band says which
+  to check; TO: only if measured on its tree; FQ: a counted low group
+  stops the "no calls" miss). Worse: 0. The reason given by nearly all:
+  "I check every doubtful hit before an edit either way"; TM and TC:
+  their wrong answers and misses were unmarked or never found, which a
+  number does not show.
+- **Speed: better, mostly "slightly", 17** (skip the check on a high
+  band, "one or two calls a lookup"; FQ only if measured by language
+  and name). Same: 1 (LO).
+- **Tokens: worse or slightly worse, 12; same or worse, 5; same, 1
+  (TO); better, 0.** Numbers, sample sizes and class headers on every
+  group cost more than the checks saved, unless low groups are only
+  counted and the default stays compact.
+- **What would help more than probabilities:**
+  - the tree the work is in, worktrees, refs, sibling and linked trees,
+    named in every answer: 10 (DA, KV, TM, IL, AO, AN, LDC, LO, MP, MA);
+  - resolving more so that less is "by name" at all, receiver types
+    through locals, `new`, typed parameters and fields, make_shared,
+    captures, init lists: 4 (TE, NC, TC, FQ), with MA and DA asking for
+    a list that says whether it is complete;
+  - other file kinds and the links across them: 4 (CR gateware and
+    device tree; TO which C++ reads a YAML key and which TSX a state
+    field; CL sdkconfig, partitions, the design section behind a
+    symbol; MI refs through CLI flags, shell and CMake).
+
+Tom's rulings on it are 14 to 17 in the plan: release the built root
+argument now as 0.1.11; history as the proof plugin; bands only in
+answers, with calibration kept and the sessions told to send verdicts;
+a git ref as scope in 0.2.0.
+
 ## What it asks of the specification (this session's reading)
 
 1. Render the band, then the number. Three bands, with a stated line
