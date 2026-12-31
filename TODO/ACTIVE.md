@@ -37,9 +37,13 @@ Next, in order:
    question to all (Tom asked whether the sessions think probabilistic
    results will improve quality, speed and token cost; the round did
    not ask it outright).
-   Add their answers to the table as they come. The table raises two
-   questions for Tom: `history` and test coverage earlier in the order,
-   and a git ref as scope.
+   Add their answers to the table as they come. On Tom's word ("rework
+   the plan to give them what they actually need") the plan has a new
+   section, "Reworked from the sessions' answers", and rewritten phases
+   2 to 6: scope and completeness first, band before number, no
+   calibration per tree, `history` as the proof plugin, `about` as the
+   centre, one `ask` tool. Its four proposals are in the plan's "Open"
+   and are put to Tom.
 2. On Tom's word, phase 0: park the uncommitted work; fix Tenkai's wrong
    answer and release it alone as 0.1.11 from `main`; tell the sessions
    what 0.2.0 now is; put `CLAUDE.md`'s changed rules to Tom.

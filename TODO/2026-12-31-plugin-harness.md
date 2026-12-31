@@ -83,6 +83,102 @@ until each part is moved.
     tree. The harness and the plugins are built as new code next to it,
     and the old code is deleted in one step when the plugins cover it.
 
+## Reworked from the sessions' answers (2026-12-31)
+
+Tom, on reading the answers: "lets rework the plan to give them what they
+actually need". 19 of 22 sessions answered
+(`2026-12-31-session-answers.md`). This section governs wherever a
+section below disagrees with it; the phases are rewritten to match. What
+is marked "proposed" waits on Tom.
+
+### What they need, by how many asked
+
+1. **The tree the work is in.** Ten said unasked that the server answers
+   from the main checkout while the work is in worktrees, other branches
+   and tags. A root named in the call is built already; a git ref is not.
+2. **No silent gap.** The faults ranked highest are a missed caller, a
+   file skipped without a word, a stale or wrong checkout, a count that
+   contradicts its listing. Three said a miss costs more than a false
+   hit. A probability mends none of these.
+3. **Knowledge the language engines do not hold.** Markdown (which plan,
+   decision or doc section names this) 17; history (the commit and why,
+   a definition at a ref, what changed between two refs) 16; CMake
+   (which target compiles this, with what) 15; YAML 15; which tests
+   reach this, through fixtures and any depth 14; shell 14; JSON 7;
+   routes 5; convention checks 5; config keys 4.
+4. **Fewer checking calls.** All 19 check every uncertain line and will
+   go on doing so; 13 of 16 act the same on 0.11 and 0.35. The one line
+   that matters is "may I use this unchecked".
+5. **Fewer tokens.** Whole groups cut, one line where two plugins agree,
+   one `ask` tool, no sample sizes: all or nearly all.
+
+### Is the plugin design still worth it
+
+Yes, and more plainly than before. Item 3 is a list of separate sources
+of knowledge, most of them not languages, several particular to one
+project (routes, config keys, a convention check, gateware pins). A
+harness that takes such a source as a plugin is the cheap way to add
+them, and the only way a session or a third party adds its own. The
+probability is worth less than the plan gave it: it stays as a label and
+is no longer the centre of the work.
+
+### What changes in the design
+
+- **Band first.** Every result carries its evidence class and a band:
+  `certain` (use unchecked: exact by construction, or measured at 0.9 or
+  above), `likely`, `possible`. The benchmark's measured share stands
+  beside the band; an unmeasured class says `prior`. No sample sizes
+  unless asked.
+- **No calibration per tree.** The numbers come from the benchmark and
+  ship with the plugin. A session's verdict is a fault report and a new
+  benchmark case, sent with one call (`argus verdict <answer> right |
+  wrong`, no session state); nobody will check answers to feed numbers,
+  and the plan no longer asks them to.
+- **A class may be split by its plugin.** "Name only" ran from 1 in 20
+  right to 10 in 10, by language, by how many definitions share the
+  name, by arity. `cfamily` and `script` split it on those and each part
+  is measured.
+- **Every answer says how complete it is.** One line when anything is
+  short: files or languages skipped, a plugin that failed or is off, a
+  group cut for the budget, a class that cannot see some uses (macros,
+  initialiser lists), a path that does not exist. Counts agree with
+  listings. The conformance test holds each plugin to this, and it is
+  the first of the harness's own tests.
+- **Listing.** Groups at `likely` and above are listed; the rest are
+  counted, with the exact argument that lists them; `all` lists
+  everything; when nothing is above the line the best group is listed
+  anyway. The budget drops whole groups from the least likely up and
+  says so. Results from two plugins at one place are one line naming
+  both, each with its own class; nothing is combined.
+- **Scope is a root or a git ref.** The harness's file service hands a
+  plugin the files of a checkout or worktree on disk, or of a commit
+  read from git's objects, and the plugin cannot tell which. So every
+  plugin answers at a tag or branch without code of its own. The store
+  must reuse what two trees share, or a ref costs a whole index: to be
+  designed in phase 1. (Proposed for 0.2.0.)
+- **`about` is the centre.** One name or path, and every enabled plugin
+  says what it knows of it: the definition, the tests that reach it, the
+  target that compiles it, the sections that name it, the commit that
+  last changed it. Plugins still never call each other: the harness may
+  resolve a name to places through the plugins that answer `find`, then
+  ask the rest with the place.
+- **Six tools and `ask`.** Every other verb goes through one `ask` tool;
+  `ask` with no verb lists them from the manifests.
+- **A verb for test coverage**, `tests`, defined by the specification
+  and answered by each language plugin from its call graph: the tests
+  that reach a definition, with the names a runner takes.
+- **Text by default**; `format: json` stays, for scripts.
+
+### Order
+
+What 0.2.0 must hold is unchanged: the old line goes when the plugins
+cover it. Within that the order follows demand: scope and completeness
+first, in the harness; `history` as the plugin written from the
+specification alone (proposed, in place of `json`); the existing
+`markdown`, `cmake` and `shell` engines widened to the questions asked
+of them as they move; `yaml`, `json` and the project-kind plugins after
+0.2.0, one release each.
+
 ## What Argus is afterwards
 
 Three parts, with one direction of dependence: plugins depend on the
@@ -435,45 +531,58 @@ Gate: Tom reviews the specification. No engine code moves before that.
 
 ### Phase 2: the harness, and two plugins as the proof
 
-1. `argus/harness`: the result model, the router, the renderer, the host
-   services, against a fake plugin.
-2. The library port, its adapter and fake; the plugin directory; the
+1. `harness/`: the result model with class, band and the completeness
+   line; the router, including name-to-place; the renderer and its
+   listing rule; the host services; against a fake plugin.
+2. Scope: a root named in the call, then a git ref through the file
+   service, with a git port, its adapter and fake.
+3. The library port, its adapter and fake; the plugin directory; the
    interface version check.
-3. The store's container (the harness's file table and liveness, a
-   section per plugin, compaction and gc over sections it does not
-   understand), and the indexer calling each plugin's `extract` on the
-   workers and its `build` at publish.
-4. `text`: the first plugin, built as a library, with its fresh suite.
-   `grep` is the simplest case and exact by construction. The first
-   retirement list is drawn up (see phase 5).
-5. `json`: the second, new, from the specification alone. Whatever was
-   awkward in writing it is a finding against the specification, and is
-   mended there.
-6. The conformance test, on both.
+4. The store's container (the harness's file table and liveness, a
+   section per plugin, reuse between trees, compaction and gc over
+   sections it does not understand), and the indexer calling each
+   plugin's `extract` on the workers and its `build` at publish.
+5. `text`: the first plugin, with its fresh suite. The first retirement
+   list is drawn up (see phase 5).
+6. `history` (proposed; `json` by ruling 11 until Tom says): new, from
+   the specification alone, small at first: what last changed a file or
+   a line range, and a file as it stood at a ref. Whatever was awkward
+   in writing it is a finding against the specification.
+7. `ask`, `verdict`, and the conformance test on both plugins.
 
 Gate: the suite; `grep` no larger and no slower than 0.1.10 on the
 benchmark; an index of the largest tree here in no more time than today;
-Tom has seen `grep` and a JSON answer on two trees.
+Tom has seen `grep` in a worktree and at a tag, and a history answer, on
+two trees.
 
 ### Phase 3: C and C++, where the model is tested hardest
 
 1. The structure support source (walker, the general resolver), then
    `cfamily`, with its suite.
 2. The resolver's `Sure` values and `Judged` counts become evidence
-   classes; the parked "outside the index" work lands here; the (c) and
-   (b) items of the table above.
-3. The benchmark runs in its new form and gives the first measured table.
+   classes, "name only" split as above; the parked "outside the index"
+   work lands here; the (c) and (b) items of the table above.
+3. `tests` for C and C++; `about` joining `cfamily`, `text` and
+   `history` on one name.
+4. The benchmark runs in its new form and gives the first measured
+   table, a row for each class and each part of a split class.
 
 Gate: the benchmark's right and wrong counts no worse than 0.1.10's, with
-0 wrong; answers no larger in tokens on its cases; Tom has seen `refs` and
-`brief` answers on two trees.
+0 wrong; answers no larger in tokens on its cases; Tom has seen `refs`,
+`brief` and `about` answers on two trees.
 
 ### Phase 4: the other engines
 
-1. `script`, carrying 0.1.11's fix and 63; then `python`, `rust`, `shell`.
-2. `words`, with (d).
-3. `markdown`, `project`, `cmake`.
-4. `IocCheck` covers `harness/` and `plugins/`.
+1. `script`, carrying 0.1.11's fix and 63, with `tests`; then `python`,
+   `rust`.
+2. `markdown`: besides what it holds now, which section names a symbol,
+   a path, a `file:line` or a key.
+3. `cmake`: which target compiles a file, with which options and
+   defines, and which test target runs it. `project`.
+4. `shell`: which script runs a binary or another script, with what
+   arguments.
+5. `words`, with (d).
+6. `IocCheck` covers `harness/` and `plugins/`.
 
 After each: its suite, the conformance test, the benchmark beside the old
 line, and its retirement list drawn up: each old test of that engine
@@ -492,13 +601,16 @@ requirement is gone.
 5. Release, with the 0.2.0 tasks of the table above. The new "What the
    answers mean" goes to the sessions with it.
 
-### Phase 6: the kit, calibration, version 1 of the interface
+### Phase 6: after 0.2.0, a plugin a release, by demand
 
-1. A template plugin and the conformance test as a third party would run
-   it.
-2. One more plugin from the specification alone that is not a language
-   (`history`), then `yaml` and the others named.
-3. Calibration tables shipped per plugin; priors replaced where measured.
+1. `yaml` and `json`: keys and where they sit, and "which code reads
+   this key" as a string match said to be one.
+2. `history` by definition: what changed between two refs, by
+   definition added, changed or removed.
+3. A template plugin and the conformance test as a third party would run
+   it; then one project-kind plugin as the worked example (a convention
+   check such as the IoC rule, or a route table), written in a
+   session's own tree.
 4. What phases 2 to 5 taught is folded into the specification, and the
    interface is frozen as version 1.
 
@@ -530,10 +642,20 @@ requirement is gone.
 
 ## Open
 
-1. Tom: `argus_tests` stays one binary for the new line (assumed; the
-   old line's binary is beside it until the switch).
-2. Tom: the name and form of the repository's file.
-3. The sessions' answers, below.
+1. Tom: the built root argument (and the rest of develop's 464-test
+   state) released from the old line now, with Tenkai's fix, rather than
+   held to 0.2.0. It is what the sessions asked for most. This reopens
+   ruling 4.
+2. Tom: `history` in place of `json` as the plugin written from the
+   specification alone (ruling 11 named JSON).
+3. Tom: the probability as reworked: band, the benchmark's number
+   beside it, no calibration per tree.
+4. Tom: a git ref as scope in 0.2.0.
+5. Tom: `argus_tests` stays one binary for the new line (assumed).
+6. Tom: the name and form of the repository's file.
+7. The three sessions still to answer, and the follow-up asked through
+   the LDC: whether the sessions expect better, same or worse on
+   quality, speed and tokens.
 
 ## Questions for the sessions
 
