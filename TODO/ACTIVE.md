@@ -30,56 +30,25 @@ State (2026-12-31):
   an evidence class in phase 3.
 
 Next, in order:
-1. IN PROGRESS, on Tom's word ("Yes, release as 0.1.11"): phase 0.
-   a. DONE: the unbuilt "outside the index" change is parked as one
-      commit on `feature/outside-index`; develop is clean at 464,
-      version 0.1.10 in CMakeLists.txt.
-   b. IN HAND: Tenkai's wrong answer. Reproduced with develop's build
-      (hand checks: XDG_CACHE_HOME and XDG_CONFIG_HOME under
-      build/scratch): in `/Users/tom/devroot/tenkai`,
-      `argus brief Scene --path lib/Scene.ts` says "used in: 2
-      references; 125 references to other `Scene`s left out", "tests:
-      none". Facts so far: two classes are named Scene (lib/Scene.ts
-      and examples/paradroid-90/server/game/Scene.ts);
-      `refs lib/Scene.ts --kind includes` finds the 21 importers by
-      path; yet `refs Scene --path spec/Scene_spec.ts` says "no
-      references ... 12 matched by name only" for a file whose line 3
-      is `import Scene from '../lib/Scene.ts'`. So the import graph is
-      right and the judgement is not. MECHANISM PROVEN on a fixture
-      (build/scratch/scene): `Resolver::module_own` (resolve.cpp)
-      calls a top-level TypeScript declaration its file's own when its
-      signature does not start with `export` and the file exports
-      something else. Tenkai writes `class Scene extends Container`
-      and, later, `export default Scene`: the class is exported, by a
-      statement of its own, and the parser records nothing of that
-      statement. So the class is taken as private to lib/Scene.ts and
-      every importer's use is put with "other `Scene`s". The fix: the
-      parser records each local name an export statement names
-      (`export default X`, `export { a, b as c }`; not a re-export
-      `from` another module) as a relation of a new kind `exports`,
-      and `module_own` treats a declaration so named as exported.
-      REDS WRITTEN and seen failing (3 red, 1 guard green):
-      Lang.ANameExportedByItsOwnStatementIsRecorded,
-      Refs.AClassExportedByALaterStatementIsItsImporters,
-      Brief.AClassExportedByALaterStatementIsCreditedItsImportersUses,
-      and the guard Refs.WhatAModuleExportsByStatementLeavesTheRestItsOwn.
-      `RelationKind::exports` is added in core/model.h. STILL TO DO:
-      emit the relation in lang/script.cpp (the `export_statement`
-      branch, about line 106); read it in `module_own`; raise
-      segment.cpp's bound on the relation kind (line 818) and check
-      every reader of relations ignores the new kind (refs.cpp 354,
-      resolve.cpp 486 and the bases loop already filter by kind); the
-      parser's output changes, so check whether the store or parser
-      version must rise so old caches are rebuilt; then the whole
-      suite, and the real Tenkai tree by hand.
-   c. Whole suite green; set the version to 0.1.11 (0.2.0 is kept for
-      the harness); merge develop to main; tag 0.1.11; push; install
-      from a clean clone with `cmake --install`; benchmark with the
-      process watch.
-   d. Notes: Tenkai (retest); every session (0.1.11 answers for a root
-      named in the call, so worktrees work through MCP; what 0.2.0 now
-      is); one line to the LDC.
-   e. Put `CLAUDE.md`'s changed rules to Tom.
+1. Phase 0, on Tom's word ("Yes, release as 0.1.11"): RELEASED.
+   0.1.11 is tagged from main (85b0a48), pushed, and installed from a
+   clean clone at `~/.local/bin/argus`; 469 of 469 in the tree and in
+   the clone; benchmark `bench/results/0.1.11.md` 23 lookups, 16 right,
+   3 partial, 4 missed, 0 wrong, as 0.1.10; servers 21 before and 21
+   after. The record is in COMPLETED.md. The unbuilt "outside the
+   index" change stays parked on `feature/outside-index` for phase 3.
+   Left of phase 0:
+   d. Notes: Tenkai (retest `brief Scene --path lib/Scene.ts`); every
+      session (0.1.11 answers for a root named in the call, so
+      worktrees work through MCP; what 0.2.0 now is); one line to the
+      LDC (version, tests, servers, open (a) cases).
+   e. Put `CLAUDE.md`'s changed rules to Tom (harness plus libraries,
+      factories for loading a plugin, and the rest the rulings change).
+   For Tom, from the release: the `allow:` and `trees:` lines for
+   `~/.config/argus/config.yaml` are his to write (README, "root").
+   Known limit found on the way, for the `script` plugin: two modules'
+   exported declarations of one name are one candidate; a path leads
+   brief's head but does not divide their uses.
 2. The round: 20 of 22 answered the questions and the follow-up, all
    tabulated in `TODO/2026-12-31-session-answers.md`. Still out:
    AthenaSIP Server and Mimir. Add them as they come.
