@@ -3,6 +3,41 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
+## 0.2.0 (on develop, not tagged): roots, (b), small items, bounded upgrade checks (2026-12-31)
+
+459 of 459 on develop; the tag follows (c) and (d).
+
+- The root argument on every tool and verb, `allow:` and `trees:` in the
+  config (447 tests; Config 2, ResolveRoot 9, ReadHead 5, Roots 5,
+  McpTools 4). `index::resolve_root`, `read_head`, `mcp::Roots` (four
+  other roots open, least recently used out), `mcp::Open`, `--root`.
+- (b), each checked on the reporter's tree with the built binary (451):
+  - constructor calls from member and base initialisers (Macha
+    service.cpp:60, test_support.hpp:488);
+  - `make_unique`, `make_shared` and kin type a local as the smart pointer
+    (tomcully.com redis_store_test.cpp:115);
+  - a conditional's arms type a local when both agree (Dannan
+    net_client_test.cpp:426, :427);
+  - a test macro with a string, `MACHA_FAST_TEST("suite", name) { }`, is
+    one definition, so its locals are tracked (Macha `off.handle`, :491).
+- Small items:
+  - grep and refs that find nothing name the paths that match no file
+    (Ilmarinen; 452);
+  - grep `-A` and `-B` are one-sided (Dagda; 453);
+  - a refs line holding more than one use says `(2 calls)` (tomcully.com;
+    454);
+  - merged overloads are named once each, a definition ahead of its
+    declaration (Tir ML; 455);
+  - brief's head reads `callers outside the tests:` when the tests have
+    calls (Forest Quest, Macha; 456).
+- The upgrade checks are bounded (the LDC; 459). Each server's check runs
+  its children under `upgrade.lock` (flock) in the cache directory. The
+  first server to ask the new binary its version keeps the answer in
+  `upgrade-version`, by the binary's identity, for the rest. A check that
+  misses the lock in two seconds is tried again after the next answer.
+  `Upgrade.ServersCheckOneAtATime`, `TheVersionIsAskedOnceForAllServers`,
+  `AHolderThatDiesHoldsNothing`.
+
 ## 0.1.10: a field's type from its own file's type (2026-12-31)
 
 Released at once for a wrong answer (Tom, Decisions). 422 of 422.

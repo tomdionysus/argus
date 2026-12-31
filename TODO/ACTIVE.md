@@ -7,117 +7,47 @@ development towards an installable release (2026-12-29) and confirmed the
 iteration cycle (Decisions); questions go to him interactively.
 
 State (2026-12-31):
-- 0.1.10 is tagged (f8fba94, 422 tests), pushed and installed from a clean
-  clone, for Macha's wrong `Rig` answer (Decisions). Benchmark on the tag,
-  bench/results/0.1.10.md, with AthenaSIP 3 added (one type name in
-  several files; the LDC asked; wrong on 0.1.9): 23 lookups, 16 right, 3
-  partial, 4 missed, 0 wrong. On the install the servers' upgrade checks
-  ran with the benchmark: 22 processes at most, 11 after (item 2).
-- Tom approved 0.2.0 ("One 0.2.0", relayed by the LDC, 2026-12-31): the
-  root design below, with the allow-list condition, plus everything else
-  planned. Its tag is Tom's yes for the minor. Rerun the benchmark at 0.2.0
-  with a lookup on a root other than the session's. The `allow:` and
-  `trees:` lines Tom would add to config.yaml go in the release notes;
-  Argus does not write them.
-- Built and committed on develop (2026-12-31; not yet tagged,
-  0.2.0): the root argument and `allow:`/`trees:`, 447 tests
-  (25 new: Config 2, ResolveRoot 9, ReadHead 5, Roots 5, McpTools 4).
-  `index::resolve_root` and `read_head` (argus/index/root.h),
-  `mcp::Roots` (four other roots open, LRU), `mcp::Open` in place of
-  Refresh for Tools, `ToolResult.root` into the call log, `--root` on the
-  six verbs (taken in main before the verb reads its arguments). Tried
-  by hand against macha with a scratch config under build/roottry: by
-  path, by tree name, refusals, the call log. Left: the benchmark lookup
-  on another root (at the tag), then the rest of item 2.
-- Since then on develop, 459 tests: every (b) item of item 2 is built
-  (constructor calls from initialisers, make_unique/make_shared and
-  conditional locals, test macros with a string as definitions), and five
-  small items (paths matching no file, one-sided -A and -B, a line's
-  count of uses, overloads named once, brief's callers outside the
-  tests); see item 1's list. The bounded upgrade checks are built (459
-  tests). Next: (c), then (d), then the tag.
-- Who waits: nobody. The retests (item 1) are filed.
+- 0.1.10 is tagged (f8fba94, 422 tests) and installed. Its benchmark,
+  bench/results/0.1.10.md: 23 lookups, 16 right, 3 partial, 4 missed, 0
+  wrong; 22 processes at most on the install, 11 after.
+- Tom approved 0.2.0 ("One 0.2.0", relayed by the LDC): the root design
+  below with the allow-list condition, plus everything else planned. Its
+  tag is Tom's yes for the minor.
+- On develop toward 0.2.0, 459 tests, all pushed (03eb2af): the root
+  argument with `allow:` and `trees:`, the (b) items, the small items and
+  the bounded upgrade checks. The record is COMPLETED.md, "0.2.0 (on
+  develop, not tagged)".
+- Who waits: nobody. Open questions: none.
+
 Next, in order:
-1. The 0.1.9 retests (2026-12-31). Fixed and confirmed: Nightcap 65 and
-   66; Tir ML split_words; tomcully.com's three (b) cases; Dagda's capture
-   and return chains; Dannan's member chains; Forest Quest 1, 5, 6, 7, 9 and
-   Felled::restore; Ilmarinen's grep options. Macha's LiveApi::handle came
-   from its server before the move; the 0.1.9 CLI resolves service.cpp:271.
-   Two servers (Ilmarinen's, Dagda's) run a build older than the idle
-   tick, so they move only after their session's next calls: no hang.
-   WRONG, fixed and released in 0.1.10 (422 tests): a field's type was read from the
-   first type of the name in any file, so each test's anonymous-namespace
-   `struct Rig { X api; }` took one file's X (Macha: test_live_channels_
-   api.cpp:92 and test_recordings_api.cpp:134 resolved to LiveApi::handle).
-   The use's own file's type is meant; failing that, all must agree.
-   `Refs.AFieldIsReadFromItsOwnFilesType`. Benchmark unchanged, 0 wrong.
-   The (b) items, all built on develop (451 tests), each checked on the
-   reporter's tree with the built binary:
-   - `auto x = std::make_unique<T>(...)`, `make_shared<T>` and kin type x
-     as the smart pointer (tomcully.com redis_store_test.cpp:115 resolves).
-   - `auto& h = c ? b : a;` takes the arms' chain when both agree (Dannan
-     net_client_test.cpp:426, :427 resolve).
-   - Declarators with call or lambda arguments, or several: the walker
-     already typed them. Macha's `off.handle` (test_live_channels_api.cpp
-     :491) failed because `MACHA_FAST_TEST("suite", name) { }` was no
-     definition at all: tree-sitter reads a call and a bare block, so the
-     block's locals were never tracked and its tests were missing from
-     map. Such a call with its block is now one definition, named by its
-     last plain argument or its string; :491 resolves and the tests are
-     in the map.
-   - Constructor calls from member and base initialisers (Macha
-     service.cpp:60, test_support.hpp:488): an initialiser's name is a
-     call, a call reaching a class is a call of its constructor, and a
-     field held by value has its initialisers counted. Both found,
-     nothing else. Not done: `T t(x);` declarations as constructor calls.
-   Open, small:
-   - Built (452 tests): grep and refs that find nothing name the `path`
-     filters no file matches, `no matches; no file matches src/router*`
-     (Ilmarinen, 2026-12-31).
-   - Built (454 tests): a refs line holding more than one use ends
-     `(2 calls)`, so the heading's count adds up from what is shown
-     (tomcully.com: "3 more matched by name only" over two lines). brief's
-     `connect 4, 5` for three calls has the same gap, left as it is.
-   - Built (455 tests): a call of merged overloads names each overload
-     once, in the use's file, else a source file ahead of a header, so
-     "and n more" counts overloads (Tir ML: "..., and 4 more" for 3).
-   - Built (453 tests): grep `-A n` and `-B n` are one-sided, as grep's
-     are, each in place of `-C` on its side (Dagda). The MCP tool keeps
-     `context` alone.
-   - Built (456 tests): brief's head reads `callers outside the tests:`
-     when the tests have calls, so its count is not read against refs'
-     (Forest Quest; Macha at 0.1.6).
-   - A grep or refs answer names neither the root it read nor its HEAD, so
-     a line from the main checkout passes for a worktree's (Ilmarinen; the
-     root argument, 0.2.0, closes the cause).
-   - A member of a type outside the index (`context.stop()`, an
-     io_context) is "left out", not "by name only" (Dannan): (c).
-2. 0.2.0, in order: the root argument and `allow:` (the design below),
-   then `trees:` (both built, above); the open (b) and small items of
-   item 1, with Macha's initialiser-list constructor calls; the upgrade
-   checks bounded (below); then (c), (d).
-   - Built (459 tests): the upgrade checks are bounded, as below
-     (Upgrade.ServersCheckOneAtATime, TheVersionIsAskedOnceForAllServers,
-     AHolderThatDiesHoldsNothing; each seen failing against a sabotaged
-     lock or record). A check that misses the lock in two seconds gives
-     way until the next answer or idle tick. Measure at the tag: servers
-     before and after, and the peak, with the benchmark's process watch.
-   - Upgrade checks (the LDC, 0.1.10): every server checks a new binary
-     at once (`--version`, then `index --background` on its root), so 10
-     servers made 22 processes. Bound it so the peak does not grow with
-     the sessions: one check at a time across servers, under a lock in the
-     cache directory (the store's lock primitive), with the `--version`
-     answer kept there by the binary's identity so the rest skip it; each
-     root's index still runs, one after another. The lock is flock on an
-     open file, as the store's writer lock is (system_files.cpp), released
-     when its holder dies; never a lockfile's existence (the LDC's
-     condition). Tests with the fakes: N servers, at most one child at a
-     time; a holder that dies while holding, and the next server goes on.
+1. (c), the name-only rules (the backlog, item 3 below), with Dannan's
+   case: a member of a type outside the index (`context.stop()`, an
+   io_context) is "left out", not "by name only".
+2. (d), ranking (item 4 below).
+3. `T t(x);` declarations as constructor calls (Macha's follow-on to the
+   initialiser calls; not done).
+4. The tag, 0.2.0: the suite and a clean-clone build; the version in
+   CMakeLists, the README status and core_test; a COMPLETED heading; tag
+   on main, push, install from the clean clone. Then:
+   - the benchmark, with a lookup on a root other than the session's (a
+     root key in bench/run.py and cases.json) and the process watch:
+     servers before and after, and the peak, now that the checks are
+     bounded;
+   - release notes with the lines Tom would add to
+     `~/.config/argus/config.yaml` (`allow: [/Users/tom/devroot,
+     /Users/tom/.claude]` and `trees:`); Argus does not write the file;
+   - one line to the LDC (version, tests, servers before and after, open
+     (a) cases);
+   - retest notes to each reporter: Macha (initialiser constructor calls,
+     MACHA_FAST_TEST blocks, `off.handle` at :491, brief's callers
+     head), Dannan (conditional locals), tomcully.com (make_unique locals,
+     a line's count of uses), Ilmarinen (paths matching no file, the root
+     argument), Dagda (-A and -B), Tir ML (overloads named once), Forest
+     Quest (brief's callers head).
+
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
-(see what gc says of it). From the 0.1.8 usage notes:
-the CLI takes `--context` as the MCP tool names it, beside `-C` (Dagda),
-and grep `-A`/`-B` (Forest Quest); show on a miss lists the three nearest
+(see what gc says of it). From the 0.1.8 usage notes: show on a miss lists the three nearest
 names inline (Dagda, with 39); show cuts short without `--budget` and a
 bare file path fails (Forest Quest); map at budget 500 shows one line of
 model.cpp (Tir ML, repeat, (f)); `--about` weighing what computes sizes
@@ -513,6 +443,21 @@ Questions for Tom, each with a recommendation:
 - Argus reads. It writes nothing into a repository it indexes.
 
 ## Decisions
+
+- 2026-12-31, the small items and the bounded checks, mine within the
+  approved plan:
+  - grep's `-A` and `-B` are one-sided on the command line only; the MCP
+    tool keeps `context` alone, since no session asked for more there.
+  - A refs line holding several uses says `(2 calls)` rather than the
+    heading counting lines: the count of uses is what refs is asked.
+  - Merged overloads name a source file's place ahead of a header's. The
+    store does not record whether a symbol is a declaration, and adding
+    that would be a format change for one line of text.
+  - The upgrade lock is waited on for two seconds, then the check gives
+    way until the next answer or idle tick. The check's thread is joined
+    at shutdown, so a long flock wait would hold up a session's exit.
+  Why: each is the smallest change that answers its report, with no
+  format version and no new question for Tom.
 
 - 2026-12-31, the root argument's details, within the approved design:
   a root inside the session's own (its worktrees) is always taken, and
