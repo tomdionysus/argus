@@ -13,13 +13,40 @@ State (2026-12-31):
   missed, 0 wrong; 36.6 KB against 170 KB; processes 11, 13 at most, 11.
 - The agents' agreement is settled (Decisions; README "What the answers
   mean"). No release for small groups (Tom, Decisions).
-- Who waits: the LDC on Tom's verdict on the 0.2.0 design (below). Retest
-  notes for 0.1.9 went to tomcully.com, Dagda, Dannan, Forest Quest,
-  Macha (their (b) cases), Tir ML (merged overloads in brief), Ilmarinen
-  (grep's options), Dannan and Nightcap (the stale mark); their answers
-  are the next input.
+- Who waits: the LDC on Tom's verdict on the 0.2.0 design (below). The
+  0.1.9 retests are in (item 1); the sessions wait on nothing.
 Next, in order:
-1. (c), (d).
+1. The 0.1.9 retests (2026-12-31). Fixed and confirmed: Nightcap 65 and
+   66; Tir ML split_words; tomcully.com's three (b) cases; Dagda's capture
+   and return chains; Dannan's member chains; Forest Quest 1, 5, 6, 7, 9 and
+   Felled::restore; Ilmarinen's grep options. Macha's LiveApi::handle came
+   from its server before the move; the 0.1.9 CLI resolves service.cpp:271.
+   Two servers (Ilmarinen's, Dagda's) run a build older than the idle
+   tick, so they move only after their session's next calls: no hang. Open,
+   new, under (b):
+   - `auto x = std::make_unique<T>(...)` and `make_shared<T>` type x as
+     the smart pointer of T (tomcully.com redis_store_test.cpp:114, Dannan
+     net_client_test.cpp:3135).
+   - `auto& h = c ? b : a;` takes the arms' type when both agree (Dannan
+     :453).
+   - `Node a(io, on_still_time(time)), b(io);`: a declarator whose
+     arguments hold a call, or the first of several, is not taken as a
+     local (Dannan :3369, :3385).
+   Open, small:
+   - refs' "3 more matched by name only" over 2 entries listed, one prism
+     line holding two (tomcully.com; prism is 34).
+   - brief's "one of 3 overloads: ..., and 4 more" counts declarations
+     and definitions: list each overload once, by definition (Tir ML).
+   - grep `-A n` and `-B n` give n on both sides; make them one-sided, as
+     grep's are (Dagda).
+   - brief's callers and refs' counts disagree without saying brief leaves
+     tests out (Forest Quest; Macha said the same at 0.1.6).
+   - A grep or refs answer names neither the root it read nor its HEAD, so
+     a line from the main checkout passes for a worktree's (Ilmarinen; the
+     root argument, 0.2.0, closes the cause).
+   - A member of a type outside the index (`context.stop()`, an
+     io_context) is "left out", not "by name only" (Dannan): (c).
+2. (c), (d).
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
 (see what gc says of it). From the 0.1.8 usage notes:
