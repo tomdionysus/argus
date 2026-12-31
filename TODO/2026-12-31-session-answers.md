@@ -3,11 +3,13 @@
 The questions are in `2026-12-31-session-questions.md`, sent 2026-12-31
 to 22 sessions. Answers came direct to this session, by number.
 
-Answered (16): Nightcap, Louhi, Corvus Radioberry, Kvasir, Anghammarad,
+Answered (19): Nightcap, Louhi, Corvus Radioberry, Kvasir, Anghammarad,
 Ilmarinen, T.O.M.S, Tenkai, Aonbharr, Dagda, tomcully.com, the LDC,
-Tir ML, Macha Phone Client, Corvus LoRa, Forest Quest.
+Tir ML, Macha Phone Client, Corvus LoRa, Forest Quest, and later Macha,
+Dannan, Miach (their answers are in "The later three" below; the counts
+in the tables are of the first 16).
 
-Not yet (6): Miach, AthenaSIP Server, Dannan, Lugh, Macha, Mimir.
+Not yet (3): AthenaSIP Server, Lugh, Mimir.
 
 Short names below: NC, LO, CR, KV, AN, IL, TO, TE, AO, DA, TC, LDC, TM,
 MP, CL, FQ.
@@ -153,6 +155,37 @@ which failed and why: 16 of 16. With how to retry (TE); at the top
 
 **13. New verbs.** One `ask` tool beside the six: 16 of 16, for the
 token cost. `ask` must be able to list its verbs: TC, FQ.
+
+## The later three (Macha MA, Dannan DN, Miach MI)
+
+They change no majority. With them: questions 4, 6, 12 and 13 are 19 of
+19; question 1 is 19 of 19 for both (band first 16); question 3 is 17 to
+list above a threshold; question 5 is 16 for "prior" only.
+- 0: all three use it for every code query. DN: the CLI in worktrees,
+  because MCP sees only the main checkout, which sits at an old commit.
+  MA: frozen trees under build/scratch are not indexed.
+- 1: bands to act on, the number beside (DN, MA) or on request (MI). DN
+  and MI would not act differently on 0.11 and 0.35.
+- 2: all check. Most right, uncounted; wrong on common names (stop, run
+  about half for DN; run, place, check overloads for MI). MA:
+  `off.handle` at test_live_channels_api.cpp:491 name-only and right.
+- 3: threshold about 0.3 (DN).
+- 7: added faults: a miss with nothing marking the answer as possibly
+  incomplete (MA: refs missing init-list constructor calls); a missing
+  result where text search finds the definition (MI); `map` of a file
+  that does not exist saying the index holds nothing, not "no such
+  file" (DN, a case for the backlog); a wrong resolved ref (MA). MA: a
+  rate far from its number is a report, not a fault.
+- 8: one line when checked, one call (all three); every fault (MA).
+- 9: text; JSON only for scripted checks (MA, MI).
+- 10: tests covering a function, line or branch, with runner names and
+  shell gates (all three; with the first 16 that is 14 of 19); history:
+  blame with branch containment, definitions changed between two revs,
+  the commit, session and plan entry (all three; 16 of 19); the CMake
+  target and options (DN); whether a span is unique in its file, with
+  its enclosing definition (MA); which CLI flags reach a function (MI).
+- 11: CMake, shell, YAML and Markdown from all three (CMake 15, YAML
+  15, shell 14, Markdown 17 of 19); Verilog instantiation (MI, with CR).
 
 ## Said without being asked
 

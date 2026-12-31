@@ -30,10 +30,13 @@ State (2026-12-31):
   an evidence class in phase 3.
 
 Next, in order:
-1. The round: 16 of 22 answered and tabulated per question in
+1. The round: 19 of 22 answered and tabulated per question in
    `TODO/2026-12-31-session-answers.md`, with this session's reading of
-   what it asks of the specification. Not yet in: Miach, AthenaSIP
-   Server, Dannan, Lugh, Macha, Mimir; the LDC is asked to nudge them.
+   what it asks of the specification. Not yet in: AthenaSIP Server,
+   Lugh, Mimir; the LDC is asked to nudge them, and to relay one more
+   question to all (Tom asked whether the sessions think probabilistic
+   results will improve quality, speed and token cost; the round did
+   not ask it outright).
    Add their answers to the table as they come. The table raises two
    questions for Tom: `history` and test coverage earlier in the order,
    and a git ref as scope.
