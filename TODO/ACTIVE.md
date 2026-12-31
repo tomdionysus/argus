@@ -13,8 +13,9 @@ State (2026-12-31):
 - Tom approved 0.2.0 ("One 0.2.0", relayed by the LDC): the root design
   below with the allow-list condition, plus everything else planned. Its
   tag is Tom's yes for the minor.
-- On develop toward 0.2.0, 461 tests, all pushed: (c) has begun with the
-  same-language and production-into-tests rules (item 3 of the backlog); the root
+- On develop toward 0.2.0, 462 tests, all pushed: (c) has begun with the
+  same-language, production-into-tests and callables rules (item 3 of the
+  backlog); the root
   argument with `allow:` and `trees:`, the (b) items, the small items and
   the bounded upgrade checks. The record is COMPLETED.md, "0.2.0 (on
   develop, not tagged)".
@@ -161,7 +162,11 @@ The backlog by theme, from before 0.1.7 (item 1 is now built, see
      (`Refs.ProductionCodeNeverReachesIntoTheTests`); case 49's fixture
      moved from test/ to net/, as a test-only override is no production
      callee under the ruling;
-   - only callables for a call (needs the use's role in `Use`);
+   - Built (462): a call by name only matches what may be called
+     (`Refs.ACallByNameMatchesOnlyWhatCanBeCalled`): never a namespace,
+     module, heading, enum, interface, trait or impl, nor a C or C++
+     field, variable or constant of a scalar, string or container; one of
+     any other type may hold a function and still matches;
    - std callees are folded.
    With it goes 59 (Forest Quest): `refs callers
    forestquest::game::Felled::restore --budget 400` spends the budget on
@@ -450,6 +455,13 @@ Questions for Tom, each with a recommendation:
 - Argus reads. It writes nothing into a repository it indexes.
 
 ## Decisions
+
+- 2026-12-31, "only callables for a call" (the LDC's ruling, (c)), mine
+  in its detail: a field of a type Argus cannot see into (an alias, a
+  class) still matches a call by name, and only scalars, strings and
+  standard containers are ruled out. Why: a field of `Handler` type is
+  often a `std::function`, and dropping a real caller is a wrong answer,
+  where a name-only match is marked possible.
 
 - 2026-12-31, the small items and the bounded checks, mine within the
   approved plan:

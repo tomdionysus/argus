@@ -290,7 +290,8 @@ calls, grouped by file and labelled with the definition each is in; a line
 holding more than one says how many, `(2 calls)`. Each use
 is judged against the definitions the target names, in its own language
 family only (C with C++, JavaScript with TypeScript), and never from the
-project's own code to a definition only its tests hold, by what is written: the
+project's own code to a definition only its tests hold, and a call by
+name only to something that may be called, by what is written: the
 declared type of its receiver, its qualifier, the definition it stands in,
 and the files its file includes or imports. In C and C++ a receiver is
 followed along its chain (`_p.felled.restore()`, `self->_store->unlock()`,

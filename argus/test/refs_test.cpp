@@ -163,6 +163,21 @@ TEST(Refs, ProductionCodeNeverReachesIntoTheTests) {
   EXPECT_NE(out.text.find("test/loop_test.cpp"), std::string::npos) << "a test's call by name still counts: " << out.text;
 }
 
+// A call matched by name only is a call of something that can be called (the LDC's ruling on
+// (c)): never a field declared as a number, a string or a container, nor a namespace or an enum;
+// a field whose type might hold a function still matches, as it may be called so.
+TEST(Refs, ACallByNameMatchesOnlyWhatCanBeCalled) {
+  World w;
+  w.files.put(kRoot + "/net/range.h", "struct Range {\n  std::size_t size;\n  Handler done;\n};\n");
+  w.files.put(kRoot + "/net/use.cpp", "int f() { return make().size() + make().done(); }\n");
+  const auto size = w.run({.target = "Range::size", .kind = RefsKind::callers});
+  ASSERT_TRUE(size.ok) << size.error;
+  EXPECT_EQ(size.text.find("net/use.cpp"), std::string::npos) << size.text;
+  const auto done = w.run({.target = "Range::done", .kind = RefsKind::callers});
+  ASSERT_TRUE(done.ok) << done.error;
+  EXPECT_NE(done.text.find("net/use.cpp"), std::string::npos) << "a field of a type that may be callable still matches: " << done.text;
+}
+
 // Every reference, calls or not, narrowed by path; an edit is seen, its old copy not.
 TEST(Refs, ListsEveryReference) {
   World w;

@@ -77,6 +77,7 @@ struct Use {
   std::uint32_t line = 0;
   core::OccurrenceForm form = core::OccurrenceForm::bare;
   std::string_view via;
+  bool call = false;  // a call, which only something that can be called is matched to by name
 };
 
 // Reads the snapshot it is given and keeps what it worked out, for the length of one query. Not
@@ -131,6 +132,7 @@ class Resolver {
   Sure through(std::string_view type, const Use& use, Candidates& set, std::size_t which, bool followed);
   Sure scoped(std::string_view qualifier, const Use& use, Candidates& set, std::size_t which);
   Sure bare(const Use& use, Candidates& set, std::size_t which);
+  Sure judge_form(const Use& use, Candidates& set, std::size_t which);
   Sure inherited(std::string_view type, Candidates& set, std::size_t which);
   Sure by_reach(const Use& use, Candidates& set, std::size_t which, const std::vector<std::size_t>& rivals);
 

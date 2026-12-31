@@ -402,7 +402,7 @@ std::vector<CalleeRow> callee_rows(const store::Snapshot& snapshot, Resolver& re
   for (const auto& [callee, uses] : called) {
     Candidates set = resolver.candidates(callee);
     std::map<std::string, std::vector<std::uint32_t>> by_place;
-    for (const store::Reference& r : uses) by_place[whose(resolver, set, {d.file, r.line, r.form, r.via})].push_back(r.line);
+    for (const store::Reference& r : uses) by_place[whose(resolver, set, {d.file, r.line, r.form, r.via, true})].push_back(r.line);
     for (auto& [place, lines] : by_place) {
       std::sort(lines.begin(), lines.end());
       lines.erase(std::unique(lines.begin(), lines.end()), lines.end());

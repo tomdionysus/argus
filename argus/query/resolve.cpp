@@ -839,7 +839,56 @@ std::string Resolver::chain_type(std::string_view chain, const Place& at, core::
   return declared;
 }
 
+namespace {
+
+// Whether a definition matched by name might be what a call calls. Only what plainly cannot be is
+// ruled out: a field, variable or constant of a C or C++ type that holds no function may still be
+// of an alias for one, so only scalars, strings and containers are known not to.
+bool may_be_called(const Definition& d) {
+  switch (d.symbol.kind) {
+    case SymbolKind::namespace_:
+    case SymbolKind::module:
+    case SymbolKind::heading:
+    case SymbolKind::enum_:
+    case SymbolKind::interface:
+    case SymbolKind::trait:
+    case SymbolKind::impl:
+      return false;
+    case SymbolKind::field:
+    case SymbolKind::variable:
+    case SymbolKind::constant:
+      break;
+    default:
+      return true;
+  }
+  const core::Language language = d.file->record.language;
+  if (!c_family(language)) return true;
+  std::string declared = lang::declared_type(language, d.symbol.signature, d.symbol.name);
+  for (const std::string_view word : {"static ", "inline ", "constexpr ", "mutable ", "const ", "volatile ", "unsigned ", "signed "}) {
+    while (declared.starts_with(word)) declared.erase(0, word.size());
+  }
+  if (declared.starts_with("std::")) declared.erase(0, 5);
+  const std::size_t open = declared.find('<');
+  const std::string head = declared.substr(0, open);
+  static constexpr std::string_view kPlain[] = {
+      "bool",     "char",    "short",    "int",           "long",          "float",    "double",   "size_t",   "ssize_t",     "int8_t",
+      "int16_t",  "int32_t", "int64_t",  "uint8_t",       "uint16_t",      "uint32_t", "uint64_t", "string",   "string_view", "vector",
+      "array",    "map",     "set",      "unordered_map", "unordered_set", "deque",    "list",     "optional", "atomic",      "long long",
+      "unsigned", "char8_t", "char16_t", "char32_t",      "wchar_t",       "byte",     "pair",     "tuple",
+  };
+  return std::find(std::begin(kPlain), std::end(kPlain), head) == std::end(kPlain);
+}
+
+}  // namespace
+
 Sure Resolver::judge(const Use& use, Candidates& set, std::size_t which) {
+  const Sure sure = judge_form(use, set, which);
+  if (sure != Sure::by_name || !use.call) return sure;
+  const Candidate& c = set.all[which];
+  return std::any_of(c.definitions.begin(), c.definitions.end(), may_be_called) ? sure : Sure::ruled_out;
+}
+
+Sure Resolver::judge_form(const Use& use, Candidates& set, std::size_t which) {
   const Candidate& c = set.all[which];
   const core::Language language = use.file->record.language;
   if (c.own != nullptr && c.own != use.file) return Sure::ruled_out;
@@ -1009,7 +1058,7 @@ Judged judged_uses(const store::Snapshot& snapshot, Resolver& resolver, Candidat
       if (calls_only && !call && constructors.empty()) continue;
       const Located* file = snapshot.find(reader.file(r.file).path);
       if (file == nullptr || file->segment != s || file->index != r.file) continue;
-      const Use use{file, r.line, r.form, r.via};
+      const Use use{file, r.line, r.form, r.via, call};
       if (!call) {
         for (const auto& [target, type] : constructors) {
           const core::Symbol* field = innermost(resolver.symbols(file), r.line);
