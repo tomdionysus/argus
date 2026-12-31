@@ -58,7 +58,8 @@ Next, in order, all on develop until the release:
    or a cut by the default budget (Forest Quest 1, tomcully.com 1, Macha
    1, Dannan 2). Forest Quest 1's truth gained restored.cpp:643
    (`Felled&`). Rerun with every tag: `bench/run.py --out
-   bench/results/<version>.md`. Next: the 0.2.0 root-argument design to the
+   bench/results/<version>.md`. The LDC accepted the baseline and checked
+   that every budget cut says so. The 0.2.0 design (below) is with the
    LDC for Tom.
 5. (b), receiver types: tomcully.com's shared_from_this calls, Forest
    Quest 5 to 15, Dannan 72, Ilmarinen's generic hook. Then the release.
@@ -105,6 +106,30 @@ few tokens; today `-l` is refused. Small.
 66 (Nightcap): `static_cast` (and the other casts, `sizeof`, `alignof`,
 `decltype`, `typeid`) is listed among brief's callees as "not defined in
 the index". They are not calls: leave them out. Small, may ride along.
+
+The 0.2.0 design, sent to the LDC for Tom (2026-12-31):
+- `root` (a path) on map, find, show, brief, refs and grep; `--root <path>`
+  on each CLI verb. Absolute, or relative to the server's directory; it
+  goes to the top of its git work tree (a worktree's own `.git` file
+  counts), or stays the directory when there is none, as the session's
+  root does now. A missing path, or a file, is an error that says so.
+- The answer's paths are relative to that root. Its first line names the
+  root and HEAD only when they differ from the session's (Decisions).
+- The session's root keeps its warmup. Another root is refreshed on its
+  call, as the CLI does: a cold index is 0.3 to 2 s on the benchmark's
+  trees. The same store, under its own hash, with the same writer lock,
+  so two sessions never build one root twice. The server keeps at most
+  four other roots' snapshots open, the least recently used folded
+  first. No new process and no daemon.
+- The call log and the session log record each call's root.
+- Then the configured trees: `trees:` in config.yaml, names to paths
+  (`dannan-include: /usr/include/dannan`), so `root` may be a name. A
+  tree that is not a git work tree is indexed as a directory (every file
+  under it, less the exclusions). A tree is searched only when asked
+  for: one root per answer.
+- One release: if Tom agrees before (b) lands, the batched release is
+  0.2.0 and carries items 1 to 3, (b) and this. Closes theme (e) in
+  part, 53, the worktree half of 54, and Macha's gap report.
 
 Next, in order:
 1. The root argument on every tool and verb (Tom: "Both"; then a
