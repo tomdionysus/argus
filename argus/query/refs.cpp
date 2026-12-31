@@ -214,7 +214,22 @@ std::string whose(Resolver& resolver, Candidates& set, const Use& use) {
     return std::string(d.file->record.path) + ":" + std::to_string(d.symbol.span.first_line) + "  " + std::string(d.symbol.qualified);
   };
   // Through a base the call may reach any override, so even a single one is no answer.
-  if (resolved.size() == 1 && best == Sure::resolved) return place_of(resolved[0]);
+  if (resolved.size() == 1 && best == Sure::resolved) {
+    const Candidate& c = set.all[resolved[0]];
+    const std::size_t n = overloads(c);
+    if (n < 2) return place_of(resolved[0]);
+    // Merged overloads are not told apart, so no one of them is the target; the use's own file first.
+    std::vector<const Definition*> order;
+    for (const Definition& d : c.definitions)
+      if (d.file == use.file) order.push_back(&d);
+    for (const Definition& d : c.definitions)
+      if (d.file != use.file) order.push_back(&d);
+    std::string text = "one of " + std::to_string(n) + " overloads: ";
+    for (std::size_t k = 0; k < order.size() && k < max_candidates; ++k)
+      text += (k == 0 ? "" : ", ") + std::string(order[k]->file->record.path) + ":" + std::to_string(order[k]->symbol.span.first_line);
+    if (order.size() > max_candidates) text += ", and " + std::to_string(order.size() - max_candidates) + " more";
+    return text + "  " + std::string(c.qualified);
+  }
   const auto& some = resolved.empty() ? matched : resolved;
   if (some.empty()) return "not defined in the index";
   std::string text = resolved.empty() ? "by name: " : best == Sure::related ? "through a base: " : "by name: ";

@@ -205,14 +205,16 @@ TEST(Brief, MergedOverloadsKeepTheirCallsApart) {
               "#include \"t/util.h\"\nnamespace t {\nvoid split(int n, bool keep) { classify(n); }\nint split(int n) { split(n, true); return 0; }\n}\n");
   const auto out = w.run({.name = "t::split"});
   ASSERT_TRUE(out.ok) << out.error;
-  const std::string calls = out.text.substr(out.text.find("calls, "));
+  const std::size_t from = out.text.find("\ncalls");
+  ASSERT_NE(from, std::string::npos) << out.text;
+  const std::string calls = out.text.substr(from + 1);
   EXPECT_EQ(calls.substr(0, calls.find("tests:")),
             "calls, in t/search.cpp:3:\n"
-            "  each   t/util.h:2  t::each\n"
+            "  each  t/util.h:2  t::each\n"
             "calls, in t/splitter.cpp:3:\n"
             "  classify  t/util.h:3  t::classify\n"
             "calls, in t/splitter.cpp:4:\n"
-            "  split  one of 3 overloads: t/splitter.cpp:3, t/splitter.cpp:4, t/search.cpp:3  t::split\n")
+            "  split  one of 3 overloads: t/splitter.cpp:3, t/splitter.cpp:4, and 1 more  t::split\n")
       << out.text;
 }
 

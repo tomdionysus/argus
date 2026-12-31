@@ -278,20 +278,27 @@ BriefOutcome brief(port::Files& files, const std::string& root, const store::Sna
       {std::string(calls ? "callers: " : "used in: ") + counted(outside, calls, judged.left_out, name, set.all.size() > 1), std::move(outside.rows), kAskRefs});
 
   if (calls) {
-    Section section{"calls:", {}, kAskRefs};
+    // Merged overloads each keep their own calls, under their own place; otherwise one section.
+    const bool apart = overloads(candidate) > 1;
+    const auto flush = [&](std::string heading, std::vector<std::pair<std::string, std::string>>& rows) {
+      std::size_t width = 0;
+      for (const auto& row : rows) width = std::max(width, row.first.size());
+      Section section{std::move(heading), {}, kAskRefs};
+      for (const auto& [callee, place] : rows) section.rows.push_back({"  " + callee + std::string(width - callee.size() + 2, ' ') + place});
+      if (!section.rows.empty()) sections.push_back(std::move(section));
+      rows.clear();
+    };
     std::vector<std::pair<std::string, std::string>> rows;  // the name and whose it is, once each
-    std::size_t width = 0;
     for (const Definition& d : candidate.definitions) {
       std::size_t names = 0;
       for (CalleeRow& row : callee_rows(snapshot, resolver, d, names)) {
         std::pair<std::string, std::string> entry{std::move(row.callee), std::move(row.place)};
         if (std::find(rows.begin(), rows.end(), entry) != rows.end()) continue;
-        width = std::max(width, entry.first.size());
         rows.push_back(std::move(entry));
       }
+      if (apart) flush("calls, in " + std::string(d.file->record.path) + ":" + std::to_string(d.symbol.span.first_line) + ":", rows);
     }
-    for (const auto& [callee, place] : rows) section.rows.push_back({"  " + callee + std::string(width - callee.size() + 2, ' ') + place});
-    if (!section.rows.empty()) sections.push_back(std::move(section));
+    if (!apart) flush("calls:", rows);
   }
 
   if (candidate.member && chosen.size() == 1) {
