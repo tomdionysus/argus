@@ -30,10 +30,13 @@ State (2026-12-31):
   an evidence class in phase 3.
 
 Next, in order:
-1. Take the sessions' answers as they come and tabulate them per question
-   in `TODO/2026-12-31-session-answers.md` (one row a session, every
-   split shown; record who has answered). When most are in, ask the LDC
-   to nudge the rest by name, then put the table to Tom.
+1. The round: 16 of 22 answered and tabulated per question in
+   `TODO/2026-12-31-session-answers.md`, with this session's reading of
+   what it asks of the specification. Not yet in: Miach, AthenaSIP
+   Server, Dannan, Lugh, Macha, Mimir; the LDC is asked to nudge them.
+   Add their answers to the table as they come. The table raises two
+   questions for Tom: `history` and test coverage earlier in the order,
+   and a git ref as scope.
 2. On Tom's word, phase 0: park the uncommitted work; fix Tenkai's wrong
    answer and release it alone as 0.1.11 from `main`; tell the sessions
    what 0.2.0 now is; put `CLAUDE.md`'s changed rules to Tom.
