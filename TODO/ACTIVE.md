@@ -31,17 +31,17 @@ Next, in order, all on develop until the release:
    `--context`, `-A`/`-B` (Ilmarinen, Dagda, Forest Quest); the C++ casts
    and typeid are no longer calls (Nightcap 66), which changes stored
    parses without a structure raise: item 3 must land before the release.
-3. Key the store by the release as well as the structure version (Tom,
-   Decisions): one background rebuild per tree per release, by the
-   upgrade's warm-up; per-version directories; `gc` removes old ones.
+3. Done on develop (418 tests): the store is `f1.1.5-<release>/`; gc
+   removes an older format's directory once empty (the filed f1.1.1 to
+   f1.1.4). Develop builds share their release's directory, as before.
 4. The benchmark (I1) from `bench/lookups.md`, run on develop for the
    baseline; the 0.2.0 root-argument design to the LDC for Tom.
 5. (b), receiver types: tomcully.com's shared_from_this calls, Forest
    Quest 5 to 15, Dannan 72, Ilmarinen's generic hook. Then the release.
 6. (c), (d).
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
-not local; `~/.cache/argus` keeps f1.1.1 to f1.1.4 and a stray
-`0b06e7212413448f` directory (for `gc`). From the 0.1.8 usage notes:
+not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
+(see what gc says of it). From the 0.1.8 usage notes:
 the CLI takes `--context` as the MCP tool names it, beside `-C` (Dagda),
 and grep `-A`/`-B` (Forest Quest); show on a miss lists the three nearest
 names inline (Dagda, with 39); show cuts short without `--budget` and a
