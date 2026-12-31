@@ -842,6 +842,9 @@ Sure Resolver::judge(const Use& use, Candidates& set, std::size_t which) {
   const Candidate& c = set.all[which];
   const core::Language language = use.file->record.language;
   if (c.own != nullptr && c.own != use.file) return Sure::ruled_out;
+  // A name reaches definitions in its own language family only (the LDC's ruling on (c)).
+  if (std::none_of(c.definitions.begin(), c.definitions.end(), [&](const Definition& d) { return one_family(d.file->record.language, language); }))
+    return Sure::ruled_out;
   // A CMake target's name is the whole build's: a CMake file's use of it is its, unless the build
   // has more than one target of the name.
   if (language == core::Language::cmake && c.definitions.front().symbol.kind == SymbolKind::target) {

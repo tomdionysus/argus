@@ -13,7 +13,8 @@ State (2026-12-31):
 - Tom approved 0.2.0 ("One 0.2.0", relayed by the LDC): the root design
   below with the allow-list condition, plus everything else planned. Its
   tag is Tom's yes for the minor.
-- On develop toward 0.2.0, 459 tests, all pushed (03eb2af): the root
+- On develop toward 0.2.0, 460 tests, all pushed: (c) has begun with the
+  same-language rule (item 3 of the backlog); the root
   argument with `allow:` and `trees:`, the (b) items, the small items and
   the bounded upgrade checks. The record is COMPLETED.md, "0.2.0 (on
   develop, not tagged)".
@@ -152,8 +153,10 @@ The backlog by theme, from before 0.1.7 (item 1 is now built, see
    - a receiver of a type outside the index is "outside the index:
      <type>", counted apart (Dagda's OrderedWaits::wait 388 and 417 are on
      `dannan::sched::ClassWaits`);
-   - matches come from the same language only, so the C++ calls drawn
-     into Keeper.tend go;
+   - Built (460 tests): matches come from the same language family only
+     (`Refs.MatchesComeFromTheSameLanguageOnly`); Forest Quest 59 checked
+     by hand: Felled::restore at budget 400 lists both C++ callers, and
+     the TS and canvas lines are counted as left out;
    - never from prod into tests, and only callables for a call;
    - std callees are folded.
    With it goes 59 (Forest Quest): `refs callers

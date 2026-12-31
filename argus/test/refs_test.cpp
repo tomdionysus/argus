@@ -137,6 +137,19 @@ TEST(Refs, ALineHoldingSeveralUsesSaysHowMany) {
             "  1  int both(Thing& t, Other& o) { return t.open(1) + o.open(2); }  (2 calls)\n");
 }
 
+// A name matches definitions in its own language family only (the LDC's ruling on (c)): a
+// script's `get().open()` is no call of a C++ method, however the names agree (Forest Quest 59:
+// TS and canvas `context.restore()` drawn into Felled::restore).
+TEST(Refs, MatchesComeFromTheSameLanguageOnly) {
+  World w;
+  w.files.put(kRoot + "/web/view.ts", "export function show() {\n  get().open();\n}\n");
+  w.files.put(kRoot + "/net/pool.cpp", "#include \"net/session.h\"\nvoid warm() { make().open(\"x\"); }\n");
+  const auto out = w.run({.target = "Session::open", .kind = RefsKind::callers});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.find("web/view.ts"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("net/pool.cpp"), std::string::npos) << "a C++ call by name still counts: " << out.text;
+}
+
 // Every reference, calls or not, narrowed by path; an edit is seen, its old copy not.
 TEST(Refs, ListsEveryReference) {
   World w;
