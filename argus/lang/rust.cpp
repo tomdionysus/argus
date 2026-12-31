@@ -37,7 +37,7 @@ constexpr Access kRustAccesses[] = {{"field_expression", "field", "value", Acces
                                     {"scoped_type_identifier", "name", "path", AccessKind::scope},
                                     {"generic_function", "function", nullptr, AccessKind::wrap}};
 
-const Grammar kRust{"::", rust_identifier, rust_doc, kRustClimbs, kRustAccesses, "self", "identifier", nullptr, nullptr};
+const Grammar kRust{"::", rust_identifier, rust_doc, kRustClimbs, kRustAccesses, "self", "identifier", nullptr, nullptr, {}};
 
 class Rust : public Walk {
  public:

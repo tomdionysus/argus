@@ -71,7 +71,8 @@ void Walk::occurrences(TSNode root) {
     // An identifier of no bytes is one error recovery supposed (MISSING): nothing was written there.
     if (ts_node_end_byte(node) > at && _grammar.is_identifier(type_of(node), parent_type, fields.back())) {
       const std::string_view name = text(node);
-      bool own = false;
+      const bool keyword = std::find(_grammar.operators.begin(), _grammar.operators.end(), name) != _grammar.operators.end();
+      bool own = keyword;
       // The innermost definitions are all those over the same node (`x, y = 1, 2`).
       for (std::size_t k = open.size(); k-- > 0 && _ranges[open[k]] == _ranges[open.back()];) {
         if (!named[open[k]] && at >= _name_from[open[k]] && _out.symbols[open[k]].name == name) {

@@ -261,6 +261,24 @@ void expect_lines(const std::string& out, std::initializer_list<std::string_view
   for (const std::string_view line : absent) EXPECT_EQ(out.find(std::string(line) + "\n"), std::string::npos) << line << " in\n" << out;
 }
 
+// The casts and typeid are the language's own operators, not names: no occurrence of them is
+// kept, so no answer lists them as calls (Nightcap 66). What they are applied to still is.
+TEST(Lang, CppCastsAreNoNames) {
+  Parser parser;
+  const std::string out = occurrence_lines(parser.parse(Language::cpp,
+                                                        "int f(long x, B* b) {\n"
+                                                        "  int a = static_cast<int>(x);\n"
+                                                        "  auto c = reinterpret_cast<char*>(b);\n"
+                                                        "  auto d = dynamic_cast<B*>(b);\n"
+                                                        "  auto e = const_cast<const B*>(b);\n"
+                                                        "  (void)typeid(*b);\n"
+                                                        "  return a;\n"
+                                                        "}\n"));
+  for (const char* op : {"static_cast", "reinterpret_cast", "dynamic_cast", "const_cast", "typeid"})
+    EXPECT_EQ(out.find(op), std::string::npos) << op << " in\n" << out;
+  expect_lines(out, {"x 2 in f", "b 3 in f", "b 6 in f"}, {});
+}
+
 // Each occurrence as "name line form[ via]": how the name was written, and through what.
 std::string written_lines(const core::Structure& structure) {
   std::string out;

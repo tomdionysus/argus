@@ -28,7 +28,7 @@ constexpr Climb kPythonClimbs[] = {{"call", "function", true}, {"attribute", "at
 
 constexpr Access kPythonAccesses[] = {{"attribute", "attribute", "object", AccessKind::member}};
 
-const Grammar kPython{".", python_identifier, python_doc, kPythonClimbs, kPythonAccesses, "", "identifier", nullptr, nullptr};
+const Grammar kPython{".", python_identifier, python_doc, kPythonClimbs, kPythonAccesses, "", "identifier", nullptr, nullptr, {}};
 
 class Python : public Walk {
  public:

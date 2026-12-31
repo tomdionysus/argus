@@ -83,6 +83,7 @@ struct Grammar {
   void (*declared)(TSNode node, std::string_view source, std::vector<Local>& out);
   // The type `x.name` (`x->name` with `arrow`) reaches for an x declared with `type`; null as above.
   std::string (*reach)(std::string_view type, bool arrow);
+  std::span<const std::string_view> operators;  // names the grammar reads as identifiers that are the language's own: never kept
 };
 
 class Walk {

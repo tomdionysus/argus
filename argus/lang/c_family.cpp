@@ -102,7 +102,10 @@ void c_declared(TSNode node, std::string_view source, std::vector<Local>& out) {
 
 std::string c_reach(std::string_view type, bool arrow) { return reached_type(core::Language::cpp, type, arrow); }
 
-const Grammar kCFamily{"::", c_identifier, c_doc, kCClimbs, kCAccesses, "this", "identifier", c_declared, c_reach};
+// tree-sitter reads these as names called; they are operators.
+constexpr std::string_view kCOperators[] = {"static_cast", "dynamic_cast", "const_cast", "reinterpret_cast", "typeid"};
+
+const Grammar kCFamily{"::", c_identifier, c_doc, kCClimbs, kCAccesses, "this", "identifier", c_declared, c_reach, kCOperators};
 
 // A walk of a C or C++ syntax tree, collecting definitions. Function bodies are not entered:
 // what is defined inside one is not part of the file's map.
