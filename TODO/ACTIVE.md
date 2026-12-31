@@ -7,14 +7,18 @@ development towards an installable release (2026-12-29) and confirmed the
 iteration cycle (Decisions); questions go to him interactively.
 
 State (2026-12-31):
-- 0.1.9 is tagged (347425d, 421 tests, record in COMPLETED.md), pushed and
-  installed from a clean clone. 11 servers before and after, same pids.
-  Benchmark on the tag, bench/results/0.1.9.md: 15 right, 3 partial, 4
-  missed, 0 wrong; 36.6 KB against 170 KB; processes 11, 13 at most, 11.
-- The agents' agreement is settled (Decisions; README "What the answers
-  mean"). No release for small groups (Tom, Decisions).
-- Who waits: the LDC on Tom's verdict on the 0.2.0 design (below). The
-  0.1.9 retests are in (item 1); the sessions wait on nothing.
+- 0.1.10 is tagged (f8fba94, 422 tests), pushed and installed from a clean
+  clone, for Macha's wrong `Rig` answer (Decisions). Benchmark on the tag,
+  bench/results/0.1.10.md: 15 right, 3 partial, 4 missed, 0 wrong; 36.7 KB
+  against 170 KB; processes 12 before, 22 at most (the servers' upgrade
+  checks ran with the benchmark), 11 after.
+- Tom approved 0.2.0 ("One 0.2.0", relayed by the LDC, 2026-12-31): the
+  root design below, with the allow-list condition, plus everything else
+  planned. Its tag is Tom's yes for the minor. Rerun the benchmark at 0.2.0
+  with a lookup on a root other than the session's. The `allow:` and
+  `trees:` lines Tom would add to config.yaml go in the release notes;
+  Argus does not write them.
+- Who waits: nobody. The retests (item 1) are filed.
 Next, in order:
 1. The 0.1.9 retests (2026-12-31). Fixed and confirmed: Nightcap 65 and
    66; Tir ML split_words; tomcully.com's three (b) cases; Dagda's capture
@@ -23,7 +27,7 @@ Next, in order:
    from its server before the move; the 0.1.9 CLI resolves service.cpp:271.
    Two servers (Ilmarinen's, Dagda's) run a build older than the idle
    tick, so they move only after their session's next calls: no hang.
-   WRONG, fixed in 0.1.10 (422 tests): a field's type was read from the
+   WRONG, fixed and released in 0.1.10 (422 tests): a field's type was read from the
    first type of the name in any file, so each test's anonymous-namespace
    `struct Rig { X api; }` took one file's X (Macha: test_live_channels_
    api.cpp:92 and test_recordings_api.cpp:134 resolved to LiveApi::handle).
@@ -52,7 +56,8 @@ Next, in order:
      root argument, 0.2.0, closes the cause).
    - A member of a type outside the index (`context.stop()`, an
      io_context) is "left out", not "by name only" (Dannan): (c).
-2. (c), (d).
+2. 0.2.0, in order: the root argument and `allow:` (the design below),
+   then `trees:`; the open (b) and small items of item 1; then (c), (d).
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
 (see what gc says of it). From the 0.1.8 usage notes:
@@ -96,7 +101,7 @@ few tokens; today `-l` is refused. Small.
 `decltype`, `typeid`) is listed among brief's callees as "not defined in
 the index". They are not calls: leave them out. Small, may ride along.
 
-The 0.2.0 design, sent to the LDC for Tom (2026-12-31):
+The 0.2.0 design, approved by Tom (2026-12-31):
 - `root` (a path) on map, find, show, brief, refs and grep; `--root <path>`
   on each CLI verb. Absolute, or relative to the server's directory; it
   goes to the top of its git work tree (a worktree's own `.git` file
@@ -123,8 +128,7 @@ The 0.2.0 design, sent to the LDC for Tom (2026-12-31):
   tree that is not a git work tree is indexed as a directory (every file
   under it, less the exclusions). A tree is searched only when asked
   for: one root per answer.
-- One release: if Tom agrees before (b) lands, the batched release is
-  0.2.0 and carries items 1 to 3, (b) and this. Closes theme (e) in
+- One release, 0.2.0. Closes theme (e) in
   part, 53, the worktree half of 54, and Macha's gap report.
 
 Next, in order:
@@ -464,6 +468,11 @@ Questions for Tom, each with a recommendation:
   like a regression or a hang (Tom: "Cut 0.1.10 now", for Macha's `Rig`
   field types). Why: the sessions act on "resolved" as sure, so a wrong
   one costs more than a miss.
+- 2026-12-31, 0.2.0 is approved (Tom: "One 0.2.0", relayed by the LDC):
+  the root argument with the allow-list condition (6454ee4), then
+  `trees:`, and everything else planned, in one minor. Its tag is his yes;
+  patches stay under the standing yes. config.yaml stays his: the lines
+  to add go in the release notes.
 - 2026-12-31, the store is keyed by the release as well as the structure
   version (Tom: "Key by release"). Why: a walk change shipped without a
   structure raise left Tenkai 68 wrong on 0.1.7; keying by release makes
