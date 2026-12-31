@@ -6,7 +6,7 @@ The design is in `TODO/2026-12-29-design.md`. Tom asked for autonomous
 development towards an installable release (2026-12-29) and confirmed the
 iteration cycle (Decisions); questions go to him interactively.
 
-State (2026-12-30, late):
+State (2026-12-31):
 - 0.1.8 is tagged (42ebfb1, 411 tests, record in COMPLETED.md), pushed and
   installed; the LDC has its line. 10 servers before and after, same pids.
 - Retests on 0.1.8: Nightcap 63 and 64, Tir ML 2, Tenkai 68 (CLI and
@@ -19,7 +19,11 @@ State (2026-12-30, late):
   (b) (Decisions).
 - No release for small groups (Tom, Decisions). The next release carries
   items 1 to 3 below and (b) together; the benchmark gives its baseline.
-  tomcully.com was told 0.1.7 fixed none of its cases; they are (b).
+- Who waits: tomcully.com and Tir ML were told their cases land with the
+  next tag (tomcully.com's are (b)); Ilmarinen was told --literal is on
+  develop. Dannan and Nightcap have not yet been told of the stale mark;
+  tell them with the tag. The LDC waits on the next tag line and the
+  benchmark.
 Next, in order, all on develop until the release:
 1. Done on develop (412 tests): brief gives merged overloads' calls each
    their own section, and a call of the merged name says "one of N
@@ -34,8 +38,22 @@ Next, in order, all on develop until the release:
 3. Done on develop (418 tests): the store is `f1.1.5-<release>/`; gc
    removes an older format's directory once empty (the filed f1.1.1 to
    f1.1.4). Develop builds share their release's directory, as before.
-4. The benchmark (I1) from `bench/lookups.md`, run on develop for the
-   baseline; the 0.2.0 root-argument design to the LDC for Tom.
+4. In progress: the benchmark (I1) from `bench/lookups.md`, run on
+   develop for the baseline. Trees are pinned and extracted by
+   `git archive` (read-only on the projects) into build/bench/trees/:
+   dagda-c067b315, dannan-d42b7590 (Dannan and Ilmarinen 1),
+   tenkai-dd1c64f, macha-156bbe89, ilmarinen-7cfb6c7 (wt-plugin),
+   forestquest-1acaea3, tomcully.com-48eb43a, nightcap_example-b5f2fe3,
+   athenasip-b69700d, tir-ml-6169806. True answers checked by grep (never
+   by Argus) so far: Dagda 1, Dannan 1 and 2, Tenkai 1, 2 and spare (as
+   recorded); Macha 1 moved: service.cpp:264, live_api() at
+   node_services.hpp:174, tests 75, 203, 208. Still to check: Macha 2 on,
+   then write bench/cases.json (tree, cwd, argus args, expected and
+   rejected lines, the grep-and-Read route) and bench/run.py (isolated
+   XDG_CACHE_HOME, cold index then warm lookups, time, bytes, right or
+   wrong, argus processes before, peak and after), results to
+   bench/results/<version>.md. Then the 0.2.0 root-argument design to the
+   LDC for Tom.
 5. (b), receiver types: tomcully.com's shared_from_this calls, Forest
    Quest 5 to 15, Dannan 72, Ilmarinen's generic hook. Then the release.
 6. (c), (d).
