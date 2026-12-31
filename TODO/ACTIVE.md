@@ -69,8 +69,11 @@ Next, in order:
      the sessions: one check at a time across servers, under a lock in the
      cache directory (the store's lock primitive), with the `--version`
      answer kept there by the binary's identity so the rest skip it; each
-     root's index still runs, one after another. Test with the fakes: N
-     servers, at most one child at a time.
+     root's index still runs, one after another. The lock is flock on an
+     open file, as the store's writer lock is (system_files.cpp), released
+     when its holder dies; never a lockfile's existence (the LDC's
+     condition). Tests with the fakes: N servers, at most one child at a
+     time; a holder that dies while holding, and the next server goes on.
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; a stray `0b06e7212413448f` directory in `~/.cache/argus`
 (see what gc says of it). From the 0.1.8 usage notes:
