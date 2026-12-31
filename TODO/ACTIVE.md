@@ -26,16 +26,21 @@ Next, in order (0.1.9):
    told apart".
 2. Answers name their version (Dannan), and an answer given while a newer
    binary is installed and not yet taken over is marked (Nightcap).
-3. Ask Tom (below), then the benchmark (I1) from `bench/lookups.md`, the
-   0.2.0 root-argument design to the LDC for Tom, then (b), (c), (d).
-For Tom (ask with the benchmark question): key the store by the release
-as well as the structure version, so that no walk change can leave stored
-parses stale (one background rebuild per tree per release, done by the
-upgrade's warm-up; per-version directories so old and new servers do not
-thrash; `gc` removes old ones). Recommended.
+3. Key the store by the release as well as the structure version (Tom,
+   Decisions): one background rebuild per tree per release, by the
+   upgrade's warm-up; per-version directories; `gc` removes old ones.
+4. Then the benchmark (I1) from `bench/lookups.md`, ahead of (b) (Tom,
+   Decisions); the 0.2.0 root-argument design to the LDC for Tom; then
+   (b), (c), (d).
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; `~/.cache/argus` keeps f1.1.1 to f1.1.4 and a stray
-`0b06e7212413448f` directory (for `gc`).
+`0b06e7212413448f` directory (for `gc`). From the 0.1.8 usage notes:
+the CLI takes `--context` as the MCP tool names it, beside `-C` (Dagda),
+and grep `-A`/`-B` (Forest Quest); show on a miss lists the three nearest
+names inline (Dagda, with 39); show cuts short without `--budget` and a
+bare file path fails (Forest Quest); map at budget 500 shows one line of
+model.cpp (Tir ML, repeat, (f)); `--about` weighing what computes sizes
+(Tir ML, (d)).
 
 New reports filed, not in 0.1.7: Forest Quest 2 (find's "1 file" count
 against 5 listed), 3 (LLMS.yaml `path` as a list), 4 (name-only across
@@ -397,6 +402,13 @@ Questions for Tom, each with a recommendation:
 
 ## Decisions
 
+- 2026-12-31, the store is keyed by the release as well as the structure
+  version (Tom: "Key by release"). Why: a walk change shipped without a
+  structure raise left Tenkai 68 wrong on 0.1.7; keying by release makes
+  that impossible, for one background rebuild per tree per release.
+- 2026-12-31, the benchmark comes before (b) (Tom: "Benchmark first").
+  Why: (b) and everything after it is then measured against a fixed
+  baseline of the sessions' own lookups.
 - 2026-12-30, the agents' agreement (Tom: "worth coming to an agreement
   with the agents" on what Argus can realistically do). Proposed through
   the LDC, agreed by all ten sessions with the LDC's rulings, recorded in
