@@ -61,6 +61,18 @@ Next, in order:
      not callers of the constructor (Macha, 0.1.10: `refs
      NodeRuntime::NodeRuntime --kind callers` finds none of
      src/service/service.cpp:60 and tests/test_support.hpp:488).
+     Found: nothing in lang/ or query/ knows a constructor; both forms
+     are `field_initializer` nodes (c_family.cpp:326 skips the list for
+     the signature), whose name is recorded as a plain bare use, not a
+     call. Approach: the base form records a call occurrence of the class
+     name, `qualified` with via the name itself (so `NodeRuntime(...)`
+     reads as `NodeRuntime::NodeRuntime(...)` and resolves by
+     qualifier); the member form needs the field's type in the enclosing
+     class (the resolver's scoped-field lookup, member_type) and then
+     that type's constructor: a new resolution, likely a chain via
+     `this\x1f.node_` naming the type's own name. Tests first in
+     refs_test, both forms, with a class and its out-of-line constructor
+     in separate files.
    Open, small:
    - refs' "3 more matched by name only" over 2 entries listed, one prism
      line holding two (tomcully.com; prism is 34).
