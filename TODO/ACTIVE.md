@@ -113,6 +113,12 @@ The 0.2.0 design, sent to the LDC for Tom (2026-12-31):
   goes to the top of its git work tree (a worktree's own `.git` file
   counts), or stays the directory when there is none, as the session's
   root does now. A missing path, or a file, is an error that says so.
+- Every root, by path or by name, must fall inside a prefix of `allow:`
+  in config.yaml, symlinks resolved first; one outside is refused with an
+  error naming the list (the LDC's condition: the sessions' filesystem
+  boundary, on this Mac /Users/tom/devroot and /Users/tom/.claude). With
+  no `allow:`, only roots inside the session's own root (its worktrees)
+  are taken. The config file is Tom's to write.
 - The answer's paths are relative to that root. Its first line names the
   root and HEAD only when they differ from the session's (Decisions).
 - The session's root keeps its warmup. Another root is refreshed on its
@@ -123,7 +129,8 @@ The 0.2.0 design, sent to the LDC for Tom (2026-12-31):
   first. No new process and no daemon.
 - The call log and the session log record each call's root.
 - Then the configured trees: `trees:` in config.yaml, names to paths
-  (`dannan-include: /usr/include/dannan`), so `root` may be a name. A
+  (on a build machine's own config, `dannan-include:
+  /usr/include/dannan`; on this Mac a tree under devroot), so `root` may be a name. A
   tree that is not a git work tree is indexed as a directory (every file
   under it, less the exclusions). A tree is searched only when asked
   for: one root per answer.
