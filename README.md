@@ -282,7 +282,8 @@ argus refs includes [--path path] [--budget tokens] <path>
 The kind may also be given as `--kind callers`, as the MCP tool names it.
 
 `refs` gives the uses of a name, or with `callers` only its
-calls, grouped by file and labelled with the definition each is in. Each use
+calls, grouped by file and labelled with the definition each is in; a line
+holding more than one says how many, `(2 calls)`. Each use
 is judged against the definitions the target names, by what is written: the
 declared type of its receiver, its qualifier, the definition it stands in,
 and the files its file includes or imports. In C and C++ a receiver is

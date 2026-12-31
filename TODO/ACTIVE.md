@@ -29,10 +29,11 @@ State (2026-12-31):
   by hand against macha with a scratch config under build/roottry: by
   path, by tree name, refusals, the call log. Left: the benchmark lookup
   on another root (at the tag), then the rest of item 2.
-- Since then on develop, 453 tests: every (b) item of item 2 is built
+- Since then on develop, 454 tests: every (b) item of item 2 is built
   (constructor calls from initialisers, make_unique/make_shared and
-  conditional locals, test macros with a string as definitions), and two
-  small items (paths matching no file, one-sided -A and -B); see item 1's
+  conditional locals, test macros with a string as definitions), and three
+  small items (paths matching no file, one-sided -A and -B, a line's
+  count of uses); see item 1's
   list. Next: the rest of item 1's small items, then the bounded upgrade
   checks.
 - Who waits: nobody. The retests (item 1) are filed.
@@ -73,8 +74,10 @@ Next, in order:
    - Built (452 tests): grep and refs that find nothing name the `path`
      filters no file matches, `no matches; no file matches src/router*`
      (Ilmarinen, 2026-12-31).
-   - refs' "3 more matched by name only" over 2 entries listed, one prism
-     line holding two (tomcully.com; prism is 34).
+   - Built (454 tests): a refs line holding more than one use ends
+     `(2 calls)`, so the heading's count adds up from what is shown
+     (tomcully.com: "3 more matched by name only" over two lines). brief's
+     `connect 4, 5` for three calls has the same gap, left as it is.
    - brief's "one of 3 overloads: ..., and 4 more" counts declarations
      and definitions: list each overload once, by definition (Tir ML).
    - Built (453 tests): grep `-A n` and `-B n` are one-sided, as grep's

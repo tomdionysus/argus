@@ -77,7 +77,7 @@ TEST(Refs, ListsCallersByName) {
             "5 calls to net::Session::open  (net/session.h:5)\n"
             "net/dialer.cpp\n"
             "  4  connect  session.open(\"a\");\n"
-            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;\n"
+            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;  (2 calls)\n"
             "  8  retry    s->open(\"d\");\n"
             "test/session_test.cpp\n"
             "  4  TEST(Session, OpensOnce)  EXPECT_TRUE(session.open(\"peer\"));\n");
@@ -123,6 +123,20 @@ TEST(Refs, ACalleeThroughAnUnindexedBaseIsMarked) {
             "  readiness  3  through a base: test/checked.h:3  Checked::readiness\n");
 }
 
+// A line holding more than one use says how many, so that the heading's count adds up from the
+// lines shown (tomcully.com: "3 more matched by name only" over two lines).
+TEST(Refs, ALineHoldingSeveralUsesSaysHowMany) {
+  World w;
+  w.files.put(kRoot + "/net/pair.cpp", "int both(Thing& t, Other& o) { return t.open(1) + o.open(2); }\n");
+  const auto out = w.run({.target = "open", .kind = RefsKind::callers, .paths = {"net/pair.cpp"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.hits, 2u);
+  EXPECT_EQ(out.text,
+            "no calls to net::Session::open  (net/session.h:5); 2 matched by name only\n"
+            "net/pair.cpp\n"
+            "  1  int both(Thing& t, Other& o) { return t.open(1) + o.open(2); }  (2 calls)\n");
+}
+
 // Every reference, calls or not, narrowed by path; an edit is seen, its old copy not.
 TEST(Refs, ListsEveryReference) {
   World w;
@@ -132,7 +146,7 @@ TEST(Refs, ListsEveryReference) {
             "5 references to net::Session::open  (net/session.h:5)\n"
             "net/dialer.cpp\n"
             "  4  connect  session.open(\"a\");\n"
-            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;\n"
+            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;  (2 references)\n"
             "  8  retry    s->open(\"d\");\n"
             "  9  retry    auto f = &Session::open;\n");
   w.files.put(kRoot + "/net/dialer.cpp", "void retry(Session* s) {\n  s->open(\"d\");\n}\n");
@@ -207,7 +221,7 @@ TEST(Refs, CutsAtTheBudget) {
   ASSERT_TRUE(out.ok) << out.error;
   EXPECT_EQ(out.hits, 206u);
   // The one call in the test is among those cut, and the note says so.
-  EXPECT_NE(out.text.find("... 193 more not shown (1 in tests); narrow with a path or raise budget"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("... 194 more not shown (1 in tests); narrow with a path or raise budget"), std::string::npos) << out.text;
   EXPECT_LT(out.text.size(), 600u);
 }
 
@@ -682,7 +696,7 @@ TEST(Refs, MarksACallThroughABase) {
             "through a base:\n"
             "net/dialer.cpp\n"
             "  4  connect  session.open(\"a\");\n"
-            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;\n"
+            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;  (2 calls)\n"
             "  8  retry    s->open(\"d\");\n");
   out = w.run({.target = "Tcp::open", .kind = RefsKind::callers, .paths = {"net/dialer.cpp"}});
   ASSERT_TRUE(out.ok) << out.error;
@@ -690,7 +704,7 @@ TEST(Refs, MarksACallThroughABase) {
             "no calls to net::Tcp::open  (net/tcp.h:5); 4 through a base\n"
             "net/dialer.cpp\n"
             "  4  connect  session.open(\"a\");\n"
-            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;\n"
+            "  5  connect  return session.open(\"b\") ? session.open(\"c\") : 0;  (2 calls)\n"
             "  8  retry    s->open(\"d\");\n");
   out = w.run({.target = "Session::open", .kind = RefsKind::callers, .paths = {"net/tcp.h"}});
   ASSERT_TRUE(out.ok) << out.error;

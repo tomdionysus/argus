@@ -554,6 +554,8 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
   parts.push_back({1, std::nullopt, several ? "through a base:" : ""});
   parts.push_back({2, std::nullopt, several ? "matched by name only:" : ""});
 
+  const bool calls = request.kind == RefsKind::callers;
+  const auto counted = [&](std::size_t n) { return plural(n, calls ? "call" : "reference", calls ? "calls" : "references"); };
   core::Answer answer(request.budget);
   std::size_t counts[groups] = {0, 0, 0};
   for (const Part& part : parts) {
@@ -600,6 +602,7 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
         std::string text = std::string(width - number.size(), ' ') + number + "  ";
         if (label_width > 0) text += labels[k] + std::string(label_width - labels[k].size() + 2, ' ');
         text += core::clip(texts[k], max_shown_line, " ...");
+        if (held > 1) text += "  (" + counted(held) + ")";
         answer.line(text, held, entry.origin);
       }
     }
@@ -607,8 +610,6 @@ RefsOutcome refs(port::Files& files, const std::string& root, const store::Snaps
 
   out.ok = true;
   out.hits = counts[0] + counts[1] + counts[2];
-  const bool calls = request.kind == RefsKind::callers;
-  const auto counted = [&](std::size_t n) { return plural(n, calls ? "call" : "reference", calls ? "calls" : "references"); };
   const std::string none = "no " + std::string(calls ? "calls to " : "references to ");
   if (out.hits == 0 && left_out == 0) {
     out.text = none + request.target + unmatched_paths(snapshot, request.paths) + "\n";
