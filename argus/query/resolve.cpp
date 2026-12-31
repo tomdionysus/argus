@@ -409,6 +409,7 @@ Resolver::Place Resolver::place(const Use& use) {
     }
   }
   Place at;
+  at.file = use.file;
   if (best < 0) return at;
   const core::Symbol& inner = all[static_cast<std::size_t>(best)];
   const bool is_scope =
@@ -676,10 +677,23 @@ std::string Resolver::receiver_type(std::string_view receiver, std::optional<boo
   };
   const auto holds = [](SymbolKind kind) { return kind == SymbolKind::field || kind == SymbolKind::variable || kind == SymbolKind::constant; };
   if (!dotted && !at.type.empty()) {
+    // Types of one name in different files are different types: the use's own file's is meant,
+    // and where none is there, the others must agree.
+    std::vector<const Definition*> fields;
     for (const Definition& d : found) {
       if (!holds(d.symbol.kind)) continue;
       const std::string scope = scope_of(d.symbol.qualified, receiver);
-      if (!scope.empty() && (scope == at.type || derives(at.type, scope))) return reached(d);
+      if (!scope.empty() && (scope == at.type || derives(at.type, scope))) fields.push_back(&d);
+    }
+    if (std::any_of(fields.begin(), fields.end(), [&](const Definition* d) { return d->file == at.file; })) {
+      std::erase_if(fields, [&](const Definition* d) { return d->file != at.file; });
+    }
+    if (!fields.empty()) {
+      std::string type = reached(*fields.front());
+      for (const Definition* d : fields) {
+        if (reached(*d) != type) return {};
+      }
+      return type;
     }
   }
   const auto agreed = [&](bool fields) {
@@ -700,8 +714,9 @@ std::string Resolver::receiver_type(std::string_view receiver, std::optional<boo
   return agreed(true);
 }
 
-std::string Resolver::member_type(std::string_view type, std::string_view name, core::Language language) {
+std::string Resolver::member_type(std::string_view type, std::string_view name, core::Language language, const Located* own) {
   std::string declared;
+  std::vector<Definition> members;
   for (const Definition& d : named(name)) {
     const SymbolKind kind = d.symbol.kind;
     if (kind != SymbolKind::field && kind != SymbolKind::variable && kind != SymbolKind::constant && kind != SymbolKind::method &&
@@ -711,6 +726,13 @@ std::string Resolver::member_type(std::string_view type, std::string_view name, 
     if (!one_family(d.file->record.language, language)) continue;
     const std::string scope = scope_of(d.symbol.qualified, name);
     if (scope.empty() || !(compatible(scope, type) || derives(type, scope))) continue;
+    members.push_back(d);
+  }
+  // As in receiver_type: a type of the name in the use's own file is the one meant.
+  if (own != nullptr && std::any_of(members.begin(), members.end(), [&](const Definition& d) { return d.file == own; })) {
+    std::erase_if(members, [&](const Definition& d) { return d.file != own; });
+  }
+  for (const Definition& d : members) {
     // A definition outside its type (`R T::name()`) and one the signature does not type say nothing.
     std::string one = lang::declared_type(d.file->record.language, d.symbol.signature, name);
     if (one.empty()) continue;
@@ -769,7 +791,7 @@ std::string Resolver::chain_type(std::string_view chain, const Place& at, core::
         if (segment == "shared_from_this" && !at.type.empty()) {
           declared = "std::shared_ptr<" + at.type + ">";
         } else {
-          if (!at.type.empty()) declared = member_type(at.type, segment, language);
+          if (!at.type.empty()) declared = member_type(at.type, segment, language, at.file);
           if (declared.empty()) declared = function_type(segment, language);
         }
       } else {
@@ -780,7 +802,7 @@ std::string Resolver::chain_type(std::string_view chain, const Place& at, core::
       segment.remove_prefix(arrow ? 2 : 1);
       const std::string type = lang::reached_type(language, declared, arrow);
       if (type.empty()) return {};
-      declared = member_type(type, segment, language);
+      declared = member_type(type, segment, language, at.file);
       if (!marks.empty() && marks[0] == '(') mark = 1;
     }
     for (; mark < marks.size() && !declared.empty(); ++mark) {

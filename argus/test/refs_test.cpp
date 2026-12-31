@@ -1095,5 +1095,44 @@ TEST(Refs, ResolvesThroughAReceiverChain) {
             "  11  Node::open  run([hold = _health] { hold->node->report(); });\n");
 }
 
+// Types of one name in different files are different types: a field's type is read from the
+// definition in the use's own file (Macha: a `struct Rig` in each test's anonymous namespace).
+TEST(Refs, AFieldIsReadFromItsOwnFilesType) {
+  World w;
+  add_chains(w);
+  w.files.put(kRoot + "/rig/live_test.cpp",
+              "#include \"../chain/parts.h\"\n"
+              "namespace {\n"
+              "struct Rig {\n"
+              "  g::Live api;\n"
+              "  int ask(int r) {\n"
+              "    return api.handle(r);\n"
+              "  }\n"
+              "};\n"
+              "}  // namespace\n");
+  w.files.put(kRoot + "/rig/other_test.cpp",
+              "#include \"../chain/parts.h\"\n"
+              "namespace {\n"
+              "struct Rig {\n"
+              "  g::Other api;\n"
+              "  int ask(int r) {\n"
+              "    return api.handle(r);\n"
+              "  }\n"
+              "};\n"
+              "}  // namespace\n");
+  auto out = w.run({.target = "g::Live::handle", .kind = RefsKind::callers, .paths = {"rig"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to g::Live::handle  (chain/parts.h:7); 1 call to another `handle` left out\n"
+            "rig/live_test.cpp\n"
+            "  6  Rig::ask  return api.handle(r);\n");
+  out = w.run({.target = "g::Other::handle", .kind = RefsKind::callers, .paths = {"rig"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "1 call to g::Other::handle  (chain/parts.h:8); 1 call to another `handle` left out\n"
+            "rig/other_test.cpp\n"
+            "  6  Rig::ask  return api.handle(r);\n");
+}
+
 }  // namespace
 }  // namespace argus::query

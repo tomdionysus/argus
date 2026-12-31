@@ -99,6 +99,7 @@ class Resolver {
   struct Place {
     std::string in;
     std::string type;
+    const store::Snapshot::Located* file = nullptr;  // the use's
   };
   struct Edge {
     std::string from;  // the deriving type, qualified
@@ -117,7 +118,7 @@ class Resolver {
   // With no `arrow`, the type as declared rather than the type an access reaches.
   std::string receiver_type(std::string_view receiver, std::optional<bool> arrow, const Place& at, core::Language language);
   // The declared type of member `name` of `type`: a field's type or a method's return type.
-  std::string member_type(std::string_view type, std::string_view name, core::Language language);
+  std::string member_type(std::string_view type, std::string_view name, core::Language language, const store::Snapshot::Located* own = nullptr);
   // The return type every function named `name` declares alike.
   std::string function_type(std::string_view name, core::Language language);
   // The declared type a receiver chain (core/model.h) holds; empty where it cannot be followed.
