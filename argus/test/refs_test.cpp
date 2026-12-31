@@ -1134,5 +1134,92 @@ TEST(Refs, AFieldIsReadFromItsOwnFilesType) {
             "  6  Rig::ask  return api.handle(r);\n");
 }
 
+// A constructor is called from a member or base initialiser, which names the field or the class,
+// never the constructor (Macha: NodeRuntime::NodeRuntime from service.cpp:60 and a test rig). A
+// line that starts a definition is labelled by what holds it, as grep labels it.
+TEST(Refs, AConstructorIsCalledFromMemberAndBaseInitialisers) {
+  World w;
+  w.files.put(kRoot + "/rt/runtime.h",
+              "namespace g {\n"
+              "class Runtime {\n"
+              " public:\n"
+              "  explicit Runtime(int cores);\n"
+              "  void run();\n"
+              "};\n"
+              "}  // namespace g\n");
+  w.files.put(kRoot + "/rt/runtime.cpp",
+              "#include \"runtime.h\"\n"
+              "namespace g {\n"
+              "Runtime::Runtime(int cores) {}\n"
+              "void Runtime::run() {}\n"
+              "}  // namespace g\n");
+  w.files.put(kRoot + "/rt/service.h",
+              "#include \"runtime.h\"\n"
+              "namespace g {\n"
+              "class Service {\n"
+              " public:\n"
+              "  Service();\n"
+              " private:\n"
+              "  Runtime _runtime;\n"
+              "};\n"
+              "}  // namespace g\n");
+  w.files.put(kRoot + "/rt/service.cpp",
+              "#include \"service.h\"\n"
+              "namespace g {\n"
+              "Service::Service()\n"
+              "    : _runtime(4) {}\n"
+              "}  // namespace g\n");
+  w.files.put(kRoot + "/rt/rig_test.cpp",
+              "#include \"runtime.h\"\n"
+              "namespace {\n"
+              "class Rig : public g::Runtime {\n"
+              " public:\n"
+              "  Rig() : g::Runtime(2) {}\n"
+              "};\n"
+              "}  // namespace\n");
+  auto out = w.run({.target = "g::Runtime::Runtime", .kind = RefsKind::callers, .paths = {"rt"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text,
+            "2 calls to g::Runtime::Runtime  (rt/runtime.cpp:3, rt/runtime.h:4)\n"
+            "rt/service.cpp\n"
+            "  4  Service::Service  : _runtime(4) {}\n"
+            "rt/rig_test.cpp\n"
+            "  5  Rig  Rig() : g::Runtime(2) {}\n");
+}
+
+// A field held through a pointer is not constructed by its initialiser, and a field of the same
+// name in another type is another field.
+TEST(Refs, AnInitialiserOfAPointerOrOfAnotherTypesFieldCallsNoConstructor) {
+  World w;
+  w.files.put(kRoot + "/rt/runtime.h",
+              "namespace g {\n"
+              "class Runtime {\n"
+              " public:\n"
+              "  explicit Runtime(int cores);\n"
+              "};\n"
+              "class Held {\n"
+              " public:\n"
+              "  Held();\n"
+              " private:\n"
+              "  Runtime* _runtime;\n"
+              "};\n"
+              "class Counted {\n"
+              " public:\n"
+              "  Counted();\n"
+              " private:\n"
+              "  int _runtime;\n"
+              "};\n"
+              "}  // namespace g\n");
+  w.files.put(kRoot + "/rt/held.cpp",
+              "#include \"runtime.h\"\n"
+              "namespace g {\n"
+              "Held::Held() : _runtime(nullptr) {}\n"
+              "Counted::Counted() : _runtime(0) {}\n"
+              "}  // namespace g\n");
+  auto out = w.run({.target = "g::Runtime::Runtime", .kind = RefsKind::callers, .paths = {"rt"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text, "no calls to g::Runtime::Runtime\n");
+}
+
 }  // namespace
 }  // namespace argus::query

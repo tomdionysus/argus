@@ -36,9 +36,13 @@ bool c_identifier(std::string_view type, std::string_view, const char*) {
 
 bool c_doc(std::string_view type, std::string_view) { return type == "comment"; }
 
-// A call where the name is what is called: `f(x)`, `o.f(x)`, `p->f(x)`, `N::f(x)`, `f<T>(x)`.
-constexpr Climb kCClimbs[] = {
-    {"call_expression", "function", true}, {"field_expression", "field", false}, {"qualified_identifier", "name", false}, {"template_function", "name", false}};
+// A call where the name is what is called: `f(x)`, `o.f(x)`, `p->f(x)`, `N::f(x)`, `f<T>(x)`, and
+// the member or base a constructor's initialiser constructs, `: _m(x)` or `: N::Base(x)`.
+constexpr Climb kCClimbs[] = {{"call_expression", "function", true},
+                              {"field_expression", "field", false},
+                              {"qualified_identifier", "name", false},
+                              {"template_function", "name", false},
+                              {"field_initializer", nullptr, true}};
 
 // How a name is reached: `o.f`, `p->f`, `N::f`, the name of `f<T>`, and `.f = 1` in an initialiser.
 constexpr Access kCAccesses[] = {{"field_expression", "field", "argument", AccessKind::member}, {"qualified_identifier", "name", "scope", AccessKind::scope},

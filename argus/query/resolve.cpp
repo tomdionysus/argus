@@ -901,17 +901,96 @@ std::string left_out_text(std::size_t n, bool calls, std::string_view name, bool
   return text + (n == 1 ? " to another `" : " to other `") + std::string(name) + (n == 1 ? "`" : "`s") + " left out";
 }
 
+namespace {
+
+// The innermost definition whose lines hold `line`, or null.
+const core::Symbol* innermost(const std::vector<core::Symbol>& symbols, std::uint32_t line) {
+  const core::Symbol* found = nullptr;
+  for (const core::Symbol& s : symbols) {
+    if (line < s.span.first_line || line > s.span.last_line) continue;
+    if (found == nullptr || s.span.last_line - s.span.first_line <= found->span.last_line - found->span.first_line) found = &s;
+  }
+  return found;
+}
+
+bool callable(SymbolKind kind) { return kind == SymbolKind::function || kind == SymbolKind::method; }
+
+// The type a constructor candidate constructs, a candidate of the same name in `set`: the class
+// whose name is the last part of the constructor's scope.
+std::optional<std::size_t> constructed(const Candidates& set, std::size_t which, std::string_view name) {
+  const Candidate& c = set.all[which];
+  if (c.definitions.empty() || !callable(c.definitions.front().symbol.kind) || last_part(c.scope) != name) return std::nullopt;
+  for (std::size_t i = 0; i < set.all.size(); ++i) {
+    const Candidate& t = set.all[i];
+    if (t.definitions.empty()) continue;
+    const SymbolKind kind = t.definitions.front().symbol.kind;
+    if ((kind == SymbolKind::class_ || kind == SymbolKind::struct_ || kind == SymbolKind::union_) && clean(t.qualified) == c.scope) return i;
+  }
+  return std::nullopt;
+}
+
+// A field declared as the type `name` names, not through a pointer or a wrapper: its member
+// initialiser calls the type's constructor.
+bool holds_by_value(core::Language language, const core::Symbol& field, std::string_view name) {
+  std::string declared = lang::declared_type(language, field.signature, field.name);
+  for (const std::string_view word : {"mutable ", "const "}) {
+    if (declared.starts_with(word)) declared.erase(0, word.size());
+  }
+  while (!declared.empty() && declared.back() == ' ') declared.pop_back();
+  return declared == name || (declared.size() > name.size() + 2 && declared.ends_with(name) && declared.substr(declared.size() - name.size() - 2, 2) == "::");
+}
+
+}  // namespace
+
 Judged judged_uses(const store::Snapshot& snapshot, Resolver& resolver, Candidates& set, const std::vector<std::size_t>& targets, std::string_view name,
                    bool calls_only, const std::vector<std::string>& paths) {
   Judged out;
+  const auto passes_paths = [&](std::string_view path) {
+    return paths.empty() || std::any_of(paths.begin(), paths.end(), [&](const std::string& f) { return path_matches(f, path); });
+  };
+  const auto add = [&](const Located* file, std::uint32_t line, Sure sure, std::size_t owner) {
+    JudgedFile& entry = out.files[file->record.path];
+    entry.file = file;
+    entry.lines[sure == Sure::resolved ? 0 : sure == Sure::related ? 1 : 2].push_back(line);
+    if (sure == Sure::resolved) entry.owners.push_back(owner);
+  };
+  // A constructor is called where its type is: `T(x)`, `N::T(x)`, a base's `: T(x)`; and by the
+  // initialiser of a field declared as its type, which names only the field.
+  std::vector<std::pair<std::size_t, std::size_t>> constructors;  // a target and its type
+  if (targets.size() <= max_judged) {
+    for (const std::size_t target : targets) {
+      if (const auto type = constructed(set, target, name)) constructors.emplace_back(target, *type);
+    }
+  }
+  struct Field {
+    std::string name;
+    std::string owner;  // the type it is a field of
+    core::Language language;
+    Sure sure;
+    std::size_t target;
+  };
+  std::vector<Field> fields;
   for (std::size_t s = 0; s < snapshot.segments().size(); ++s) {
     const store::SegmentReader& reader = snapshot.segments()[s];
     for (const store::Reference& r : reader.references(name)) {
-      if (calls_only && r.role != core::OccurrenceRole::call) continue;
+      const bool call = r.role == core::OccurrenceRole::call;
+      if (calls_only && !call && constructors.empty()) continue;
       const Located* file = snapshot.find(reader.file(r.file).path);
       if (file == nullptr || file->segment != s || file->index != r.file) continue;
+      const Use use{file, r.line, r.form, r.via};
+      if (!call) {
+        for (const auto& [target, type] : constructors) {
+          const core::Symbol* field = innermost(resolver.symbols(file), r.line);
+          if (field == nullptr || field->kind != SymbolKind::field || !holds_by_value(file->record.language, *field, name)) continue;
+          const Sure sure = resolver.judge(use, set, type);
+          if (sure != Sure::ruled_out) {
+            fields.push_back({std::string(field->name), clean(scope_of(field->qualified, field->name)), file->record.language, sure, target});
+          }
+        }
+        if (calls_only) continue;
+      }
       const std::string_view path = file->record.path;
-      if (!paths.empty() && std::none_of(paths.begin(), paths.end(), [&](const std::string& f) { return path_matches(f, path); })) continue;
+      if (!passes_paths(path)) continue;
       Sure sure = Sure::by_name;
       std::size_t owner = 0;
       if (targets.size() > max_judged) {
@@ -919,19 +998,41 @@ Judged judged_uses(const store::Snapshot& snapshot, Resolver& resolver, Candidat
       } else if (!targets.empty()) {
         sure = Sure::ruled_out;
         for (const std::size_t target : targets) {
-          sure = std::max(sure, resolver.judge({file, r.line, r.form, r.via}, set, target));
+          sure = std::max(sure, resolver.judge(use, set, target));
           owner = target;
           if (sure == Sure::resolved) break;
+        }
+        for (std::size_t k = 0; call && sure != Sure::resolved && k < constructors.size(); ++k) {
+          const Sure through = resolver.judge(use, set, constructors[k].second);
+          if (through > sure) {
+            sure = through;
+            owner = constructors[k].first;
+          }
         }
       }
       if (sure == Sure::ruled_out) {
         ++out.left_out;
         continue;
       }
-      JudgedFile& entry = out.files[path];
-      entry.file = file;
-      entry.lines[sure == Sure::resolved ? 0 : sure == Sure::related ? 1 : 2].push_back(r.line);
-      if (sure == Sure::resolved) entry.owners.push_back(owner);
+      add(file, r.line, sure, owner);
+    }
+  }
+  // Each field's initialisers: calls of its name in a constructor of the type it is a field of.
+  std::set<std::pair<std::string, std::string>> done;
+  for (const Field& f : fields) {
+    if (!done.emplace(f.name, f.owner).second) continue;
+    const std::string_view type_name = last_part(f.owner);
+    for (std::size_t s = 0; s < snapshot.segments().size(); ++s) {
+      const store::SegmentReader& reader = snapshot.segments()[s];
+      for (const store::Reference& r : reader.references(f.name)) {
+        if (r.role != core::OccurrenceRole::call || r.form != OccurrenceForm::bare) continue;
+        const Located* file = snapshot.find(reader.file(r.file).path);
+        if (file == nullptr || file->segment != s || file->index != r.file || !one_family(file->record.language, f.language)) continue;
+        if (!passes_paths(file->record.path)) continue;
+        const core::Symbol* in = innermost(resolver.symbols(file), r.line);
+        if (in == nullptr || !callable(in->kind) || in->name != type_name || clean(scope_of(in->qualified, in->name)) != f.owner) continue;
+        add(file, r.line, f.sure, f.target);
+      }
     }
   }
   return out;
