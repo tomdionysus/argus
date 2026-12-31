@@ -21,12 +21,9 @@ State (2026-12-30, late):
   items 1 to 3 below and (b) together; the benchmark gives its baseline.
   tomcully.com was told 0.1.7 fixed none of its cases; they are (b).
 Next, in order, all on develop until the release:
-1. Tir ML (a), a wrong answer: brief's calls section under merged
-   overloads names a definite target that is wrong (`brief split_words`:
-   splitter.cpp:121 shown as search.cpp:110, when it calls splitter.cpp:90),
-   and mixes the overloads' callees without saying so. Split the calls by
-   definition, or mark them; prefer the same-file overload or say "not
-   told apart".
+1. Done on develop (412 tests): brief gives merged overloads' calls each
+   their own section, and a call of the merged name says "one of N
+   overloads", the use's file first (Tir ML (a), split_words).
 2. Answers name their version (Dannan), and an answer given while a newer
    binary is installed and not yet taken over is marked (Nightcap).
 3. Key the store by the release as well as the structure version (Tom,
