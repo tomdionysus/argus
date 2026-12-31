@@ -378,7 +378,9 @@ where the text writes it. Agreed with the sessions that use it, 2026-12-30.
   When the answer must be complete (a deletion, a signature change),
   confirm it with grep.
 - "local", "not defined in the index", "outside the index" and "through a
-  base" mean what they say. Close matches on a miss are guesses.
+  base" mean what they say; two or more callees not defined in the index
+  (the standard library's, mostly) share one closing line. Close matches
+  on a miss are guesses.
 - `find --about` gives ranked guesses.
 
 What it will not do: expand macros in general (test macros of the

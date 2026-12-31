@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "argus/core/answer.h"
@@ -64,6 +65,9 @@ std::vector<std::string_view> lines_at(std::string_view bytes, const std::vector
 // One name a definition calls, with the lines it is called on and whose the calls are: the place
 // and qualified name of the one definition they resolve to, else the candidates matched by name,
 // else that the index defines nothing of the name.
+// Whose a call is when its name has no definition in the index.
+inline constexpr std::string_view kNotDefined = "not defined in the index";
+
 struct CalleeRow {
   std::string callee;
   std::string place;

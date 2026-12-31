@@ -218,6 +218,15 @@ TEST(Brief, MergedOverloadsKeepTheirCallsApart) {
       << out.text;
 }
 
+// Brief folds the names the index does not define to one line under "calls:", as refs does.
+TEST(Brief, CalleesNotInTheIndexAreFoldedToOneLine) {
+  World w;
+  w.files.put(kRoot + "/net/fold.cpp", "void tick() {}\nvoid spin() {\n  push(1);\n  tick();\n  pop();\n}\n");
+  const auto out = w.run({.name = "spin"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_NE(out.text.find("calls:\n  tick  net/fold.cpp:1  tick\n  not defined in the index: push, pop\n"), std::string::npos) << out.text;
+}
+
 // Each overload is named once, at its definition ahead of its declaration, so "and n more" counts
 // overloads, not places (Tir ML: "one of 3 overloads: ..., and 4 more").
 TEST(Brief, EachOverloadIsNamedOnceByItsDefinition) {

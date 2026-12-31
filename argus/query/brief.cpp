@@ -285,8 +285,19 @@ BriefOutcome brief(port::Files& files, const std::string& root, const store::Sna
     const auto flush = [&](std::string heading, std::vector<std::pair<std::string, std::string>>& rows) {
       std::size_t width = 0;
       for (const auto& row : rows) width = std::max(width, row.first.size());
+      // Names the index does not define fold to one closing line, as in refs.
+      std::string unknown;
+      if (std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.second == kNotDefined; }) > 1) {
+        for (const auto& [callee, place] : rows) {
+          if (place == kNotDefined) unknown += (unknown.empty() ? "" : ", ") + callee;
+        }
+        std::erase_if(rows, [](const auto& row) { return row.second == kNotDefined; });
+        width = 0;
+        for (const auto& row : rows) width = std::max(width, row.first.size());
+      }
       Section section{std::move(heading), {}, kAskRefs};
       for (const auto& [callee, place] : rows) section.rows.push_back({"  " + callee + std::string(width - callee.size() + 2, ' ') + place});
+      if (!unknown.empty()) section.rows.push_back({"  " + std::string(kNotDefined) + ": " + unknown});
       if (!section.rows.empty()) sections.push_back(std::move(section));
       rows.clear();
     };

@@ -227,7 +227,7 @@ std::string whose(Resolver& resolver, Candidates& set, const Use& use) {
     return text + "  " + std::string(c.qualified);
   }
   const auto& some = resolved.empty() ? matched : resolved;
-  if (some.empty()) return "not defined in the index";
+  if (some.empty()) return std::string(kNotDefined);
   std::string text = resolved.empty() ? "by name: " : best == Sure::related ? "through a base: " : "by name: ";
   for (std::size_t k = 0; k < some.size() && k < max_candidates; ++k) text += (k == 0 ? "" : "; ") + place_of(some[k]);
   if (some.size() > max_candidates) text += ", and " + std::to_string(some.size() - max_candidates) + " more";
@@ -251,8 +251,18 @@ RefsOutcome callees(const store::Snapshot& snapshot, const RefsRequest& request,
   for (const Definition& d : definitions) {
     if (!passes(request.paths, d.file->record.path)) continue;
     std::size_t names = 0;
-    const std::vector<CalleeRow> rows = callee_rows(snapshot, resolver, d, names);
+    std::vector<CalleeRow> rows = callee_rows(snapshot, resolver, d, names);
     if (rows.empty()) continue;
+    // Names the index does not define, the standard library's mostly, fold to one closing line.
+    std::string unknown;
+    if (std::count_if(rows.begin(), rows.end(), [](const CalleeRow& row) { return row.place == kNotDefined; }) > 1) {
+      for (const CalleeRow& row : rows) {
+        if (row.place != kNotDefined) continue;
+        unknown += (unknown.empty() ? "" : "; ") + row.callee;
+        for (std::size_t i = 0; i < row.lines.size(); ++i) unknown += (i == 0 ? " " : ", ") + std::to_string(row.lines[i]);
+      }
+      std::erase_if(rows, [](const CalleeRow& row) { return row.place == kNotDefined; });
+    }
     std::size_t name_width = 0;
     std::size_t lines_width = 0;
     std::vector<std::string> line_texts;
@@ -269,6 +279,10 @@ RefsOutcome callees(const store::Snapshot& snapshot, const RefsRequest& request,
     for (std::size_t i = 0; i < rows.size(); ++i) {
       answer.line("  " + rows[i].callee + std::string(name_width - rows[i].callee.size() + 2, ' ') + line_texts[i] +
                   std::string(lines_width - line_texts[i].size() + 2, ' ') + rows[i].place);
+      ++out.hits;
+    }
+    if (!unknown.empty()) {
+      answer.line("  " + std::string(kNotDefined) + ": " + unknown);
       ++out.hits;
     }
     ++blocks;

@@ -178,6 +178,19 @@ TEST(Refs, ACallByNameMatchesOnlyWhatCanBeCalled) {
   EXPECT_NE(done.text.find("net/use.cpp"), std::string::npos) << "a field of a type that may be callable still matches: " << done.text;
 }
 
+// The calls of names the index does not define (the standard library's, mostly) are folded to one
+// closing line, so the project's own callees are not lost among them; one alone keeps its row.
+TEST(Refs, CalleesNotInTheIndexAreFoldedToOneLine) {
+  World w;
+  w.files.put(kRoot + "/net/fold.cpp", "void tick() {}\nvoid spin() {\n  push(1);\n  tick();\n  pop();\n  push(2);\n}\n");
+  const auto out = w.run({.target = "spin", .kind = RefsKind::callees});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_NE(out.text.find("\n  not defined in the index: push 3, 6; pop 5\n"), std::string::npos) << out.text;
+  EXPECT_EQ(out.text.find("  push  "), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("  tick  4  "), std::string::npos) << out.text;
+  EXPECT_TRUE(out.text.ends_with("  not defined in the index: push 3, 6; pop 5\n")) << out.text;
+}
+
 // Every reference, calls or not, narrowed by path; an edit is seen, its old copy not.
 TEST(Refs, ListsEveryReference) {
   World w;
