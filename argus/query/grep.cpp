@@ -279,7 +279,8 @@ GrepOutcome grep_as_written(port::Files& files, const std::string& root, const s
   std::sort(candidates.begin(), candidates.end(),
             [](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : a.second->record.path < b.second->record.path; });
 
-  const std::size_t context = std::min(request.context, max_context);
+  const std::size_t before = std::min(request.before.value_or(request.context), max_context);
+  const std::size_t after = std::min(request.after.value_or(request.context), max_context);
   core::Answer answer(request.budget);
   for (const auto& [origin, file] : candidates) {
     if (!admitted_by_filters(request, *file)) continue;
@@ -313,18 +314,18 @@ GrepOutcome grep_as_written(port::Files& files, const std::string& root, const s
     }
 
     answer.line(file->record.path, 0);
-    const std::size_t last_shown = std::min(lines.size() - 1, hits.back() + context);
+    const std::size_t last_shown = std::min(lines.size() - 1, hits.back() + after);
     const std::size_t width = 2 + std::to_string(last_shown + 1).size();
     std::size_t next = 0;  // the first line not yet shown
     std::size_t h = 0;
     while (h < hits.size()) {
-      const std::size_t from = hits[h] >= context ? hits[h] - context : 0;
-      if (context > 0 && next > 0 && from > next) answer.line("  --", 0);
+      const std::size_t from = hits[h] >= before ? hits[h] - before : 0;
+      if (before + after > 0 && next > 0 && from > next) answer.line("  --", 0);
       // A run: the hits whose context meets, and their context.
-      std::size_t to = std::min(lines.size() - 1, hits[h] + context);
+      std::size_t to = std::min(lines.size() - 1, hits[h] + after);
       std::size_t end_hit = h + 1;
-      while (end_hit < hits.size() && hits[end_hit] <= to + context + 1) {
-        to = std::min(lines.size() - 1, hits[end_hit] + context);
+      while (end_hit < hits.size() && hits[end_hit] <= to + before + 1) {
+        to = std::min(lines.size() - 1, hits[end_hit] + after);
         ++end_hit;
       }
       for (std::size_t i = std::max(from, next); i <= to; ++i) {

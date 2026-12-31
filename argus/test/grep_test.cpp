@@ -208,6 +208,48 @@ TEST(Grep, ShowsContextAndSeparatesItsRuns) {
             "  11: hit\n");
 }
 
+// Context on one side, as grep's -B and -A give it; each overrides the context on its side (Dagda).
+TEST(Grep, ShowsContextOnOneSide) {
+  World w;
+  w.files.put(kRoot + "/e.txt", "1\n2\nhit\n4\n5\n6\n7\nhit\n9\n10\nhit\n");
+  auto out = w.run({.pattern = "hit", .before = 1});
+  EXPECT_EQ(out.text,
+            "3 matches in 1 file\n"
+            "e.txt\n"
+            "   2- 2\n"
+            "   3: hit\n"
+            "  --\n"
+            "   7- 7\n"
+            "   8: hit\n"
+            "  --\n"
+            "  10- 10\n"
+            "  11: hit\n");
+  out = w.run({.pattern = "hit", .after = 2});
+  EXPECT_EQ(out.text,
+            "3 matches in 1 file\n"
+            "e.txt\n"
+            "   3: hit\n"
+            "   4- 4\n"
+            "   5- 5\n"
+            "  --\n"
+            "   8: hit\n"
+            "   9- 9\n"
+            "  10- 10\n"
+            "  11: hit\n");
+  out = w.run({.pattern = "hit", .context = 1, .after = 0});
+  EXPECT_EQ(out.text,
+            "3 matches in 1 file\n"
+            "e.txt\n"
+            "   2- 2\n"
+            "   3: hit\n"
+            "  --\n"
+            "   7- 7\n"
+            "   8: hit\n"
+            "  --\n"
+            "  10- 10\n"
+            "  11: hit\n");
+}
+
 TEST(Grep, CutsAnswersAtTheBudgetAndCountsTheRest) {
   World w;
   std::string many;

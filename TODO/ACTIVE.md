@@ -29,10 +29,12 @@ State (2026-12-31):
   by hand against macha with a scratch config under build/roottry: by
   path, by tree name, refusals, the call log. Left: the benchmark lookup
   on another root (at the tag), then the rest of item 2.
-- Since then on develop, 452 tests: every (b) item of item 2 is built
+- Since then on develop, 453 tests: every (b) item of item 2 is built
   (constructor calls from initialisers, make_unique/make_shared and
-  conditional locals, test macros with a string as definitions); see item
-  1's list. Next: item 1's small items, then the bounded upgrade checks.
+  conditional locals, test macros with a string as definitions), and two
+  small items (paths matching no file, one-sided -A and -B); see item 1's
+  list. Next: the rest of item 1's small items, then the bounded upgrade
+  checks.
 - Who waits: nobody. The retests (item 1) are filed.
 Next, in order:
 1. The 0.1.9 retests (2026-12-31). Fixed and confirmed: Nightcap 65 and
@@ -75,8 +77,9 @@ Next, in order:
      line holding two (tomcully.com; prism is 34).
    - brief's "one of 3 overloads: ..., and 4 more" counts declarations
      and definitions: list each overload once, by definition (Tir ML).
-   - grep `-A n` and `-B n` give n on both sides; make them one-sided, as
-     grep's are (Dagda).
+   - Built (453 tests): grep `-A n` and `-B n` are one-sided, as grep's
+     are, each in place of `-C` on its side (Dagda). The MCP tool keeps
+     `context` alone.
    - brief's callers and refs' counts disagree without saying brief leaves
      tests out (Forest Quest; Macha said the same at 0.1.6).
    - A grep or refs answer names neither the root it read nor its HEAD, so

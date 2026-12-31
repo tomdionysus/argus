@@ -169,8 +169,10 @@ alternation. A `\|` is a literal bar, as in an extended regular
 expression. When the literal finds nothing, the pattern is read again as a
 basic one, with `\|` as alternation, and the answer says so. `-F` (or
 `--literal`, as the MCP tool names it) takes the pattern as plain text.
-`-C n` (or `--context n`) shows n lines around each match; grep's `-A` and
-`-B` are taken as `-C`, since context is always shown on both sides.
+`-C n` (or `--context n`) shows n lines around each match; grep's `-A n`
+and `-B n` show n lines after or before each match, in place of `-C` on
+that side. A grep or refs that finds nothing names any `--path` that
+matches no file.
 
 ```
 argus map [--budget tokens] [file | directory]

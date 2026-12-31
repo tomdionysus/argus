@@ -103,8 +103,8 @@ TEST_F(SystemFilesTest, GrepTakesPathAndN) {
 }
 
 // grep on the command line takes the options as the MCP tool names them, `--literal` and
-// `--context` (Ilmarinen, Dagda), and grep's `-A` and `-B`, read as context on both sides
-// (Forest Quest).
+// `--context` (Ilmarinen, Dagda), and grep's `-A` and `-B` (Forest Quest), each on its own side
+// as grep reads them (Dagda).
 TEST_F(SystemFilesTest, GrepTakesTheToolsNamesAndAB) {
   fs::create_directories(_root + "/tree");
   _files.write_atomic(_root + "/tree/a.txt", "one\ntwo\ninfo(x)\nfour\nfive\n");
@@ -119,9 +119,16 @@ TEST_F(SystemFilesTest, GrepTakesTheToolsNamesAndAB) {
   const auto context = run("--context 1 four");
   EXPECT_EQ(context.status, 0) << context.err;
   EXPECT_EQ(context.out, run("-C 1 four").out);
-  EXPECT_EQ(run("-A 1 four").out, context.out);
-  EXPECT_EQ(run("-B1 four").out, context.out);
-  EXPECT_EQ(run("-A 1 -B 2 four").out, run("-C 2 four").out) << "the wider of the two";
+  const auto after = run("-A 1 four");
+  EXPECT_EQ(after.status, 0) << after.err;
+  EXPECT_NE(after.out.find("4: four"), std::string::npos) << after.out;
+  EXPECT_NE(after.out.find("5- five"), std::string::npos) << after.out;
+  EXPECT_EQ(after.out.find("3- info(x)"), std::string::npos) << after.out;
+  const auto before = run("-B1 four");
+  EXPECT_NE(before.out.find("3- info(x)"), std::string::npos) << before.out;
+  EXPECT_EQ(before.out.find("5- five"), std::string::npos) << before.out;
+  EXPECT_EQ(run("-A 1 -B 1 four").out, context.out) << "both sides";
+  EXPECT_EQ(run("-C 2 -A 0 four").out, run("-B 2 four").out) << "-A overrides -C on its side";
   EXPECT_EQ(run("--context x four").status, 2);
 }
 

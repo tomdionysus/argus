@@ -44,6 +44,8 @@ struct GrepRequest {
   std::vector<std::string> paths{};
   std::vector<core::Language> languages{};  // any of
   std::size_t context = 0;                  // lines before and after each match
+  std::optional<std::size_t> before{};      // lines before each match, in place of context
+  std::optional<std::size_t> after{};       // lines after each match, in place of context
   std::size_t budget = core::default_budget;
 };
 

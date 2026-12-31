@@ -210,7 +210,7 @@ constexpr const char* kGrepUsage =
     "  -F, --literal  the pattern is a string, not a regular expression\n"
     "  -C, --context <n>\n"
     "                 show n lines of context around each match\n"
-    "  -A, -B <n>     taken as -C: context is shown on both sides, the wider if both are given\n"
+    "  -A, -B <n>     show n lines after (-A) or before (-B) each match, in place of -C on that side\n"
     "  -n             accepted and ignored: every line is numbered\n"
     "  --path <path>  only under this path or glob, as a path after the pattern; may be repeated\n"
     "  --lang <name>  only files of this language (c, cpp, javascript, typescript, tsx, rust,\n"
@@ -257,11 +257,11 @@ int grep_command(World& world, const std::vector<std::string_view>& args, std::s
     } else if ((a.starts_with("-C") || a.starts_with("-A") || a.starts_with("-B")) && a.size() > 2) {
       std::size_t n = 0;
       if (!number(a.substr(2), n)) return usage("-C, -A and -B take a number of lines");
-      request.context = a[1] == 'C' ? n : std::max(request.context, n);
+      (a[1] == 'C' ? request.context : a[1] == 'A' ? request.after.emplace() : request.before.emplace()) = n;
     } else if (a == "-C" || a == "--context" || a == "-A" || a == "-B") {
       std::size_t n = 0;
       if (!has_value || !number(args[++i], n)) return usage("-C, --context, -A and -B take a number of lines");
-      request.context = a == "-C" || a == "--context" ? n : std::max(request.context, n);
+      (a == "-C" || a == "--context" ? request.context : a == "-A" ? request.after.emplace() : request.before.emplace()) = n;
     } else if (a == "--budget") {
       if (!has_value || !number(args[++i], request.budget)) return usage("--budget takes a number of tokens");
     } else if (a == "--lang") {
