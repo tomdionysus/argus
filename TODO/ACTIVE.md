@@ -31,13 +31,25 @@ State (2026-12-31):
 
 Next, in order:
 1. IN PROGRESS, on Tom's word ("Yes, release as 0.1.11"): phase 0.
-   a. Park the six uncommitted files (the unbuilt "outside the index"
-      change) on `feature/outside-index`; develop is then clean at 464.
-   b. Tenkai's wrong answer: in `/Users/tom/devroot/tenkai`,
-      `brief {"name":"Scene","path":["lib/Scene.ts"]}` says "used in: 2
-      references; 125 references to other `Scene`s left out" and "tests:
-      none" while 21 files import lib/Scene.ts (spec/Scene_spec.ts:3).
-      Prove the mechanism, red test first, fix on develop.
+   a. DONE: the unbuilt "outside the index" change is parked as one
+      commit on `feature/outside-index`; develop is clean at 464,
+      version 0.1.10 in CMakeLists.txt.
+   b. IN HAND: Tenkai's wrong answer. Reproduced with develop's build
+      (hand checks: XDG_CACHE_HOME and XDG_CONFIG_HOME under
+      build/scratch): in `/Users/tom/devroot/tenkai`,
+      `argus brief Scene --path lib/Scene.ts` says "used in: 2
+      references; 125 references to other `Scene`s left out", "tests:
+      none". Facts so far: two classes are named Scene (lib/Scene.ts
+      and examples/paradroid-90/server/game/Scene.ts);
+      `refs lib/Scene.ts --kind includes` finds the 21 importers by
+      path; yet `refs Scene --path spec/Scene_spec.ts` says "no
+      references ... 12 matched by name only" for a file whose line 3
+      is `import Scene from '../lib/Scene.ts'`. So the import graph is
+      right and the judgement is not. Mechanism not yet proven; look
+      at `Resolver::by_reach` and `reaches_any` (resolve.cpp about
+      548-572), the default-import form, and why brief (brief.cpp
+      `counted`, line 112) calls by-name uses "other". Then a red test
+      in brief_test.cpp and refs_test.cpp, then the fix on develop.
    c. Whole suite green; set the version to 0.1.11 (0.2.0 is kept for
       the harness); merge develop to main; tag 0.1.11; push; install
       from a clean clone with `cmake --install`; benchmark with the
@@ -46,10 +58,9 @@ Next, in order:
       named in the call, so worktrees work through MCP; what 0.2.0 now
       is); one line to the LDC.
    e. Put `CLAUDE.md`'s changed rules to Tom.
-2. The round: 19 of 22 answered the questions and 18 the follow-up,
-   all tabulated in `TODO/2026-12-31-session-answers.md`. Still out:
-   AthenaSIP Server, Lugh, Mimir (both), Dannan (follow-up). Add them
-   as they come.
+2. The round: 20 of 22 answered the questions and the follow-up, all
+   tabulated in `TODO/2026-12-31-session-answers.md`. Still out:
+   AthenaSIP Server and Mimir. Add them as they come.
 3. On Tom's word, phase 1: the specification on paper, from the plan's
    "Reworked from the sessions' answers" and rulings 13 to 17. Tom
    reviews it before any code of the new line is written.

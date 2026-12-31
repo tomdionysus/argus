@@ -234,6 +234,27 @@ argument now as 0.1.11; history as the proof plugin; bands only in
 answers, with calibration kept and the sessions told to send verdicts;
 a git ref as scope in 0.2.0.
 
+## Later still: Lugh (round and follow-up), Dannan (follow-up)
+
+The round is now 20 of 22 and the follow-up 20 of 22; AthenaSIP Server
+and Mimir have answered neither.
+- Lugh, the round: with the majority on 1 (band, number beside; 0.11 and
+  0.35 both "check it"), 2 (checks every name-only hit; no count yet),
+  4, 5, 6, 7, 8, 9 (always text), 12, 13. On 3: count only, listing
+  above a threshold for callers before a change (count only is now KV,
+  IL, Lugh). 10: history by symbol per branch and who calls it on
+  another branch; whether a commit is compiled and tested anywhere;
+  what the IoC check would say of a file. 11: CMake, Markdown plans,
+  shell gate scripts.
+- Follow-up, Lugh: quality same, speed better, tokens worse unless low
+  groups are only counted; more help: worktrees and branches. Dannan:
+  quality same, speed slightly better, tokens slightly worse; more
+  help: MCP following the session's working directory, so it answers
+  for the worktree (today the main checkout, at a stale commit).
+- Follow-up totals of 20: quality same 17, better 3; speed better 19,
+  same 1; tokens worse 14, same or worse 5, same 1; "the tree I am in"
+  named as the greater help by 12.
+
 ## What it asks of the specification (this session's reading)
 
 1. Render the band, then the number. Three bands, with a stated line
