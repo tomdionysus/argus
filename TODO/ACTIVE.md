@@ -11,7 +11,11 @@ as it is today.
 
 State (2026-12-31):
 - Tom's word is "Plan only": the plan is written and committed. No fix,
-  no release and no phase has started.
+  no release and no phase has started, but for the round of questions:
+  sent to all 22 open sessions (Tom: "Check it's 19. Send to ALL."; it
+  was 22), as a pointer to `TODO/2026-12-31-session-questions.md`.
+  Tenkai and Anghammarad were answered on their reports in the same
+  message.
 - 0.1.10 is tagged (f8fba94, 422 tests) and installed. Benchmark,
   bench/results/0.1.10.md: 23 lookups, 16 right, 3 partial, 4 missed, 0
   wrong.
@@ -25,21 +29,19 @@ State (2026-12-31):
   Phase 0 parks it on `feature/outside-index`; its substance returns as
   an evidence class in phase 3.
 
-Next, in order, each on Tom's word:
-1. Send the questions to the sessions (the plan's last section) and
-   tabulate the answers in `TODO/2026-12-31-session-answers.md`. Through
-   the LDC, Tom put the round in this session's hands, all open sessions,
-   "the largest possible breadth of use case"; his direct word here is
-   still "Plan only", so it waits on his yes.
-2. Phase 0: park the uncommitted work; fix Tenkai's wrong answer and
-   release it alone as 0.1.11 from `main`; tell the sessions what 0.2.0
-   now is; put `CLAUDE.md`'s changed rules to Tom.
-3. Phase 1: the specification on paper, from the sessions' answers. Tom
-   reviews it before any engine code moves.
+Next, in order:
+1. Take the sessions' answers as they come and tabulate them per question
+   in `TODO/2026-12-31-session-answers.md` (one row a session, every
+   split shown; record who has answered). When most are in, ask the LDC
+   to nudge the rest by name, then put the table to Tom.
+2. On Tom's word, phase 0: park the uncommitted work; fix Tenkai's wrong
+   answer and release it alone as 0.1.11 from `main`; tell the sessions
+   what 0.2.0 now is; put `CLAUDE.md`'s changed rules to Tom.
+3. On Tom's word, phase 1: the specification on paper, from the answers.
+   Tom reviews it before any code of the new line is written.
 
-Open questions (the plan's "Open"): the changed order of the refactor
-(the `legacy` lump, no restating in place); `argus_tests` as one binary;
-the name and form of the repository's file.
+Open questions (the plan's "Open"): `argus_tests` as one binary for the
+new line; the name and form of the repository's file.
 
 Who waits on what:
 - Tenkai, rank (a), in the installed 0.1.10: `brief Scene
@@ -52,9 +54,12 @@ Who waits on what:
   build/wt-conform/** found nothing, the worktree being under an ignored
   build/. The root argument answers it (`root=build/wt-conform`) once
   0.2.0 is installed. Not yet answered.
-- The LDC: offered the list of open sessions, relays and nudges for the
-  round; has had no reply yet. It also holds the 0.1.6 report and the
-  upgrade-burst figures.
+- The LDC: tells this session when another session opens and nudges, on
+  asking, those that have not answered; Tom gave it to Argus for the day
+  ("We're just focusing on Argus today"). It also holds the 0.1.6 report
+  and the upgrade-burst figures.
+- Lugh is open (C++ with heavy macros, a TSX panel): its 0.1.4 macro
+  retest is still owed.
 - Every reporter waits on its retest with 0.2.0 (the list under the
   backlog). Lugh's macro retest waits on Lugh opening.
 - Tom: see "Waiting on Tom".
@@ -464,7 +469,10 @@ Questions for Tom, each with a recommendation:
   - a repository's file may turn installed plugins off or pass them
     settings, never load one;
   - the agents' agreement is rewritten from what the sessions say they
-    need, asked before the specification is written.
+    need, asked before the specification is written;
+  - "No lump: rebuild beside it": the old code stays untouched, the
+    harness and plugins are new code next to it, and the old code goes in
+    one step when the plugins cover it.
 
 - 2026-12-31, "only callables for a call" (the LDC's ruling, (c)), mine
   in its detail: a field of a type Argus cannot see into (an alias, a
@@ -981,9 +989,8 @@ Mine, within the plan (2026-12-29):
 
 ## Waiting on Tom
 
-- The yes to send the questions to the sessions, then to start phase 0.
-- The plan's "Open": the changed order of the refactor, `argus_tests` as
-  one binary, the repository's file.
+- The word to start phase 0.
+- The plan's "Open": `argus_tests` as one binary, the repository's file.
 - Q1 and Q5 of the improvement plan (they go with the structure plugins
   and the harness's server instructions).
 - Removing `~/.cache/codescan/` (the old index) and basemind's

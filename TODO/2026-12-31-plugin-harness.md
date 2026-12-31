@@ -1,8 +1,8 @@
 # Argus as a harness for knowledge plugins: design and refactor plan
 
 2026-12-31. Status: the plan, with Tom's rulings of the same day folded
-in. Nothing here is built and no phase has started: Tom's word so far is
-"Plan only". It replaces the direction of `2026-12-29-design.md` where the
+in. Nothing here is built. The round of questions to the sessions has
+been sent, at Tom's word; no other step has started. It replaces the direction of `2026-12-29-design.md` where the
 two differ; that document stays as the record of what the code does today
 until each part is moved.
 
@@ -77,7 +77,11 @@ until each part is moved.
     lived in the old code (JSON) is written alongside full-text, to test
     the interface on something that was not shaped by today's engine.
 12. **Plan only, for now.** This plan is updated and committed. No fix, no
-    release and no phase until Tom says.
+    release and no phase until Tom says. The one step he has started: the
+    questions to the sessions ("Check it's 19. Send to ALL.").
+13. **No lump: rebuild beside it.** The old code stays untouched in the
+    tree. The harness and the plugins are built as new code next to it,
+    and the old code is deleted in one step when the plugins cover it.
 
 ## What Argus is afterwards
 
@@ -326,11 +330,11 @@ of ours at run time: one file is one plugin.
   query on a fixture. It is also what a third party runs.
 - Assumed, to keep "one test binary; run it": `argus_tests` still holds
   all of the above for our own code.
-- Retirement: when an engine moves, the commit that removes its old tests
-  comes with a list, one line a test: the new test that holds the same
-  requirement, or why the requirement is gone. Tom signs the list off
-  before the removal is merged. The record keeps both counts: old tests
-  remaining, new tests added. Today: 464.
+- Retirement: as each plugin lands, a list is drawn up, one line for each
+  old test of its engine: the new test that holds the same requirement,
+  or why the requirement is gone. Tom signs the lists off before the one
+  step that deletes the old line. The record keeps both counts: old tests
+  (464 today, unchanged until the switch) and new tests added.
 - `IocCheck` covers the harness and each of our plugins, with each
   plugin's entry file named as its root.
 
@@ -371,18 +375,26 @@ Planned for 0.2.0 and not built; the cases are in `ACTIVE.md`'s backlog:
 ## The refactor
 
 Two changes are being made: who owns what (the split), and what an answer
-is (the result model). The rulings change the first draft's order: with
-fresh suites there is nothing to gain from restating old expectations in
-place, and with no engine in the binary the loader comes first. So the
-harness is built as itself from the start, and the old engines are moved
-behind it whole and then taken apart:
+is (the result model). By ruling 13 neither is made in place:
 
-- **The old lump.** In phase 2 everything not yet moved is wrapped as one
-  in-tree plugin, `legacy`, that owns all the old sections as one and
-  returns today's text as its result, marked as unclassified. Its old
-  tests stay and stay green. Each later step carves one plugin out of it
-  and retires that engine's old tests. When it is empty it is deleted.
-  At every commit all six tools answer, so the benchmark can be run.
+- **The old line stays whole.** `argus/` and `tools/argus.cpp` build the
+  `argus` of today, with its 464 tests, until the last phase. Nothing in
+  it is edited for the refactor; it changes only for a wrong answer
+  released from `main`, and each such fix is listed to be carried into
+  the plugin that will own it.
+- **The new line is built beside it**: `include/argus/plugin.h`,
+  `harness/`, `plugins/<id>/`, each with its own tests. It uses the old
+  line's code that needs no change where it stands (`core`, the ports,
+  the system adapters) and takes the rest by copy: a plugin's source
+  starts as a copy of its engine and is then written to the interface.
+  The new binary has a working name, `argus-next`, and is never installed
+  under it.
+- **Both answer the same benchmark.** Old and new run side by side on the
+  same cases at every phase, which is a fairer gate than a count of
+  restated tests.
+- **One switch.** When the plugins cover what the old line answers, the
+  old code and its tests are deleted in one step, the new binary takes
+  the name `argus`, and that is 0.2.0.
 
 Nothing reaches the sessions before 0.2.0 except wrong answers, which are
 still released at once from `main`.
@@ -431,14 +443,13 @@ Gate: Tom reviews the specification. No engine code moves before that.
    section per plugin, compaction and gc over sections it does not
    understand), and the indexer calling each plugin's `extract` on the
    workers and its `build` at publish.
-4. `legacy`, as above.
-5. `text`: the first plugin, built as a library, with its fresh suite.
+4. `text`: the first plugin, built as a library, with its fresh suite.
    `grep` is the simplest case and exact by construction. The first
-   retirement list.
-6. `json`: the second, new, from the specification alone. Whatever was
+   retirement list is drawn up (see phase 5).
+5. `json`: the second, new, from the specification alone. Whatever was
    awkward in writing it is a finding against the specification, and is
    mended there.
-7. The conformance test, on both.
+6. The conformance test, on both.
 
 Gate: the suite; `grep` no larger and no slower than 0.1.10 on the
 benchmark; an index of the largest tree here in no more time than today;
@@ -462,19 +473,23 @@ Gate: the benchmark's right and wrong counts no worse than 0.1.10's, with
 1. `script`, carrying 0.1.11's fix and 63; then `python`, `rust`, `shell`.
 2. `words`, with (d).
 3. `markdown`, `project`, `cmake`.
-4. `legacy` is empty and deleted. `IocCheck` covers `plugins/`.
+4. `IocCheck` covers `harness/` and `plugins/`.
 
-After each: its suite, its retirement list signed off, the conformance
-test, the benchmark.
+After each: its suite, the conformance test, the benchmark beside the old
+line, and its retirement list drawn up: each old test of that engine
+against the new test that holds the same requirement, or why the
+requirement is gone.
 
 ### Phase 5: 0.2.0
 
-1. Installation as a directory; the upgrade restated; `cmake --install`.
-2. Configuration: where plugins may load from, which are enabled for
+1. The switch: Tom signs off the retirement lists; the old line and its
+   tests are deleted in one step; `argus-next` becomes `argus`.
+2. Installation as a directory; the upgrade restated; `cmake --install`.
+3. Configuration: where plugins may load from, which are enabled for
    which root, and the repository's file. `argus status` lists plugins,
    versions, and what failed or was ignored.
-3. The server instructions and tool list built from the manifests (I8).
-4. Release, with the 0.2.0 tasks of the table above. The new "What the
+4. The server instructions and tool list built from the manifests (I8).
+5. Release, with the 0.2.0 tasks of the table above. The new "What the
    answers mean" goes to the sessions with it.
 
 ### Phase 6: the kit, calibration, version 1 of the interface
@@ -508,16 +523,17 @@ test, the benchmark.
   the user's file. Separate processes were considered and not chosen.
 - **An upgrade leaves a binary and plugins of two releases together.**
   Answer: the plugin directory keyed by release.
+- **Two lines drift.** A fix to the old line is missing from the new.
+  Answer: only wrong answers touch the old line, and each is listed for
+  the plugin that must carry it.
 - **Sessions wait.** No fixes reach them until 0.2.0 except wrong answers.
 
 ## Open
 
-1. Tom: the change of order above (the old lump, and no restating in
-   place) follows from rulings 5, 7 and 11 and was not put to him as a
-   question.
-2. Tom: `argus_tests` stays one binary (assumed).
-3. Tom: the name and form of the repository's file.
-4. The sessions' answers, below.
+1. Tom: `argus_tests` stays one binary for the new line (assumed; the
+   old line's binary is beside it until the switch).
+2. Tom: the name and form of the repository's file.
+3. The sessions' answers, below.
 
 ## Questions for the sessions
 
@@ -582,12 +598,14 @@ a probability that the claim is right (the example under "How it reads").
     Should a plugin's own verbs each be a tool, or all go through one
     `ask` tool beside the six? Feeds: the tool list. Answer: a choice.
 
-The round: this session sends the list to each session by name and takes
-the answers directly; the LDC supplies the names of the open sessions
-(19 on 2026-12-31: Miach, Kvasir, AthenaSIP Server, Tir ML, Dagda,
-Tenkai, Corvus Radioberry, Ilmarinen, Dannan, Louhi, tomcully.com,
-Nightcap, Macha Phone Client, Forest Quest, Aonbharr, Macha, Anghammarad,
-Mimir, and the LDC itself), says which others Tom opens, and nudges those
-that have not answered. Question 2 matters most from those who reported
-name-only noise; 0, 10 and 11 from everyone. Not yet sent: Tom's direct
-word to this session is still "Plan only".
+The round: sent on 2026-12-31 to all 22 open sessions, each by name, as
+a pointer to `TODO/2026-12-31-session-questions.md` (the same text, with
+what is changing and the example): Miach, Kvasir, AthenaSIP Server, the
+LDC, Tir ML, Dagda, Tenkai, Corvus Radioberry, Ilmarinen, Dannan, Louhi,
+tomcully.com, Nightcap, Lugh, Macha Phone Client, T.O.M.S, Forest Quest,
+Aonbharr, Macha, Anghammarad, Mimir, Corvus LoRa. Answers come straight
+to this session and are tabulated per question in
+`TODO/2026-12-31-session-answers.md`, every split shown, then put to Tom.
+The LDC says which sessions open later and nudges, on asking, those that
+have not answered. Question 2 matters most from those who reported
+name-only noise; 0, 10 and 11 from everyone.
