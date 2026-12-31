@@ -218,6 +218,19 @@ TEST(Brief, MergedOverloadsKeepTheirCallsApart) {
       << out.text;
 }
 
+// Each overload is named once, at its definition ahead of its declaration, so "and n more" counts
+// overloads, not places (Tir ML: "one of 3 overloads: ..., and 4 more").
+TEST(Brief, EachOverloadIsNamedOnceByItsDefinition) {
+  World w;
+  w.files.put(kRoot + "/t/f.h", "namespace t {\nint f(int a);\nint f(double b);\nint f(int a, int b);\n}\n");
+  w.files.put(kRoot + "/t/f.cpp",
+              "#include \"t/f.h\"\nnamespace t {\nint f(int a) { return a; }\nint f(double b) { return 1; }\nint f(int a, int b) { return a + b; }\n}\n");
+  w.files.put(kRoot + "/t/g.cpp", "#include \"t/f.h\"\nnamespace t {\nint g() { return f(1); }\n}\n");
+  const auto out = w.run({.name = "t::g"});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_NE(out.text.find("  f  one of 3 overloads: t/f.cpp:3, t/f.cpp:4, and 1 more  t::f\n"), std::string::npos) << out.text;
+}
+
 // A type and its constructors are one definition. Every reference is counted, the tests apart,
 // and the types naming it as a base are listed.
 TEST(Brief, BriefsATypeWithItsConstructors) {

@@ -219,11 +219,7 @@ std::string whose(Resolver& resolver, Candidates& set, const Use& use) {
     const std::size_t n = overloads(c);
     if (n < 2) return place_of(resolved[0]);
     // Merged overloads are not told apart, so no one of them is the target; the use's own file first.
-    std::vector<const Definition*> order;
-    for (const Definition& d : c.definitions)
-      if (d.file == use.file) order.push_back(&d);
-    for (const Definition& d : c.definitions)
-      if (d.file != use.file) order.push_back(&d);
+    const std::vector<const Definition*> order = overload_places(c, use.file);
     std::string text = "one of " + std::to_string(n) + " overloads: ";
     for (std::size_t k = 0; k < order.size() && k < max_candidates; ++k)
       text += (k == 0 ? "" : ", ") + std::string(order[k]->file->record.path) + ":" + std::to_string(order[k]->symbol.span.first_line);

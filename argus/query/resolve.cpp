@@ -252,6 +252,30 @@ std::size_t overloads(const Candidate& candidate) {
   return seen.size();
 }
 
+std::vector<const Definition*> overload_places(const Candidate& candidate, const store::Snapshot::Located* first) {
+  const auto header = [](std::string_view path) {
+    const std::size_t dot = path.rfind('.');
+    const std::string_view ext = dot == std::string_view::npos ? std::string_view() : path.substr(dot);
+    return ext == ".h" || ext == ".hh" || ext == ".hpp" || ext == ".hxx" || ext == ".inl";
+  };
+  std::vector<const Definition*> order;
+  for (const Definition& d : candidate.definitions) order.push_back(&d);
+  std::stable_sort(order.begin(), order.end(), [&](const Definition* a, const Definition* b) {
+    const auto rank = [&](const Definition* d) { return d->file == first ? 0 : header(d->file->record.path) ? 2 : 1; };
+    return rank(a) < rank(b);
+  });
+  std::set<std::vector<std::string>> seen;
+  std::vector<const Definition*> out;
+  for (const Definition* d : order) {
+    const core::SymbolKind kind = d->symbol.kind;
+    if (kind != core::SymbolKind::function && kind != core::SymbolKind::method) continue;
+    const bool typed = d->file->record.language == core::Language::c || d->file->record.language == core::Language::cpp;
+    auto types = parameter_types(d->symbol.signature, d->symbol.name, typed);
+    if (types && seen.insert(std::move(*types)).second) out.push_back(d);
+  }
+  return out;
+}
+
 std::vector<Definition> definitions_of(const store::Snapshot& snapshot, std::string_view name, std::string_view target) {
   std::vector<Definition> out;
   const bool scoped = target != name;

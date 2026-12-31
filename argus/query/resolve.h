@@ -61,6 +61,10 @@ struct Candidate {
 // parameters are named or defaulted to. Zero for a candidate that is no callable.
 std::size_t overloads(const Candidate& candidate);
 
+// One place for each overload: in `first` if it has one, else in a source file ahead of a header,
+// so that a definition is named ahead of its declaration; in that order, then path and line.
+std::vector<const Definition*> overload_places(const Candidate& candidate, const store::Snapshot::Located* first);
+
 // Every candidate for one name. `ending` and `unreached` are the resolver's notes.
 struct Candidates {
   std::vector<Candidate> all;
