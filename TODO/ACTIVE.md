@@ -15,9 +15,12 @@ State (2026-12-30, late):
   alive, 11 processes, and set 0.1.9's order as below. Dannan saw no
   pile-up.
 - The agents' agreement is settled (Decisions; README "What the answers
-  mean"). Benchmark lookups are in `bench/lookups.md`. Whether the
-  benchmark runs ahead of (b) is asked of Tom.
-Next, in order (0.1.9):
+  mean"). Benchmark lookups are in `bench/lookups.md`; it runs ahead of
+  (b) (Decisions).
+- No release for small groups (Tom, Decisions). The next release carries
+  items 1 to 3 below and (b) together; the benchmark gives its baseline.
+  tomcully.com was told 0.1.7 fixed none of its cases; they are (b).
+Next, in order, all on develop until the release:
 1. Tir ML (a), a wrong answer: brief's calls section under merged
    overloads names a definite target that is wrong (`brief split_words`:
    splitter.cpp:121 shown as search.cpp:110, when it calls splitter.cpp:90),
@@ -29,9 +32,11 @@ Next, in order (0.1.9):
 3. Key the store by the release as well as the structure version (Tom,
    Decisions): one background rebuild per tree per release, by the
    upgrade's warm-up; per-version directories; `gc` removes old ones.
-4. Then the benchmark (I1) from `bench/lookups.md`, ahead of (b) (Tom,
-   Decisions); the 0.2.0 root-argument design to the LDC for Tom; then
-   (b), (c), (d).
+4. The benchmark (I1) from `bench/lookups.md`, run on develop for the
+   baseline; the 0.2.0 root-argument design to the LDC for Tom.
+5. (b), receiver types: tomcully.com's shared_from_this calls, Forest
+   Quest 5 to 15, Dannan 72, Ilmarinen's generic hook. Then the release.
+6. (c), (d).
 Small, filed: a C++ function-pointer parameter `void (*cb)()` reads bare,
 not local; `~/.cache/argus` keeps f1.1.1 to f1.1.4 and a stray
 `0b06e7212413448f` directory (for `gc`). From the 0.1.8 usage notes:
@@ -402,6 +407,12 @@ Questions for Tom, each with a recommendation:
 
 ## Decisions
 
+- 2026-12-31, no release for a small group of fixes (Tom: "Well, don't",
+  on patches cut without fixing many issues). A release is cut only when a
+  whole group lands (the benchmark; (b)), or for a regression or hang in an
+  installed tag. Everything else gathers on develop. Why: each release
+  moves every server and costs a round of retests while the reported
+  issues barely move.
 - 2026-12-31, the store is keyed by the release as well as the structure
   version (Tom: "Key by release"). Why: a walk change shipped without a
   structure raise left Tenkai 68 wrong on 0.1.7; keying by release makes

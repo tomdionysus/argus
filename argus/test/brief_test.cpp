@@ -194,6 +194,28 @@ TEST(Brief, MergedOverloadsAreSaid) {
   EXPECT_EQ(out.text.substr(0, out.text.find('\n')), "t::split  function  t/split.h:2, t/split.h:3  (2 overloads, not told apart)") << out.text;
 }
 
+// Under merged overloads the calls are each overload's own, apart, and a call of the merged name
+// names no one overload as its target: the text does not say which it is (Tir ML, on 0.1.8:
+// `split_words` shown calling search.cpp:110, the one overload it could never be).
+TEST(Brief, MergedOverloadsKeepTheirCallsApart) {
+  World w;
+  w.files.put(kRoot + "/t/util.h", "namespace t {\nvoid each(int n);\nvoid classify(int n);\n}\n");
+  w.files.put(kRoot + "/t/search.cpp", "#include \"t/util.h\"\nnamespace t {\nvoid split(int n, void (*f)(int)) { each(n); }\n}\n");
+  w.files.put(kRoot + "/t/splitter.cpp",
+              "#include \"t/util.h\"\nnamespace t {\nvoid split(int n, bool keep) { classify(n); }\nint split(int n) { split(n, true); return 0; }\n}\n");
+  const auto out = w.run({.name = "t::split"});
+  ASSERT_TRUE(out.ok) << out.error;
+  const std::string calls = out.text.substr(out.text.find("calls, "));
+  EXPECT_EQ(calls.substr(0, calls.find("tests:")),
+            "calls, in t/search.cpp:3:\n"
+            "  each   t/util.h:2  t::each\n"
+            "calls, in t/splitter.cpp:3:\n"
+            "  classify  t/util.h:3  t::classify\n"
+            "calls, in t/splitter.cpp:4:\n"
+            "  split  one of 3 overloads: t/splitter.cpp:3, t/splitter.cpp:4, t/search.cpp:3  t::split\n")
+      << out.text;
+}
+
 // A type and its constructors are one definition. Every reference is counted, the tests apart,
 // and the types naming it as a base are listed.
 TEST(Brief, BriefsATypeWithItsConstructors) {
