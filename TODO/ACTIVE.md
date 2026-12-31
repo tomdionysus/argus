@@ -72,7 +72,11 @@ Next, in order:
      that type's constructor: a new resolution, likely a chain via
      `this\x1f.node_` naming the type's own name. Tests first in
      refs_test, both forms, with a class and its out-of-line constructor
-     in separate files.
+     in separate files. First step found: a Climb
+     `{"field_initializer", nullptr, true}` in kCClimbs (c_family.cpp:40)
+     makes the initialiser's name a call (its arguments do not climb);
+     then the resolver must take a call named T, where T is a type with a
+     constructor T::T, as a call of T::T (also `T(...)` temporaries).
    Open, small:
    - refs' "3 more matched by name only" over 2 entries listed, one prism
      line holding two (tomcully.com; prism is 34).
