@@ -108,9 +108,23 @@ class Script : public Walk {
       if (!ts_node_is_null(source)) relate(core::RelationKind::import, unquote(source), -1, node);
       const TSNode declaration = field(node, "declaration");
       if (!ts_node_is_null(declaration)) return statement(declaration, depth + 1, parent, scope, outer);
+      // A statement that exports declarations made elsewhere in the module names each of them; one
+      // that re-exports from another module names nothing of this one.
+      if (ts_node_is_null(source)) {
+        for (std::uint32_t i = 0; i < ts_node_named_child_count(node); ++i) {
+          const TSNode clause = ts_node_named_child(node, i);
+          if (type_of(clause) != "export_clause") continue;
+          for (std::uint32_t j = 0; j < ts_node_named_child_count(clause); ++j) {
+            const TSNode name = field(ts_node_named_child(clause, j), "name");
+            if (!ts_node_is_null(name)) relate(core::RelationKind::exports, std::string(text(name)), -1, node);
+          }
+        }
+      }
       const TSNode value = field(node, "value");
       if (ts_node_is_null(value)) return;
-      if (is_function_value(type_of(value))) {
+      if (type_of(value) == "identifier") {
+        relate(core::RelationKind::exports, std::string(text(value)), -1, node);
+      } else if (is_function_value(type_of(value))) {
         add(SymbolKind::function, "default", qualify(scope, "default"), signature(outer, value), value, std::nullopt, parent, outer);
       } else if (type_of(value) == "class") {
         type_body(value, depth, parent, scope, outer);

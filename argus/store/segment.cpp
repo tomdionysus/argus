@@ -815,7 +815,7 @@ bool SegmentReader::check_relations(std::string& error) {
       error = at + " has no line";
       return false;
     }
-    if (get<std::uint8_t>(_relations, i * kRelationRecord + 20) > static_cast<std::uint8_t>(core::RelationKind::implements)) {
+    if (get<std::uint8_t>(_relations, i * kRelationRecord + 20) > static_cast<std::uint8_t>(core::RelationKind::exports)) {
       error = at + " has an unknown kind";
       return false;
     }

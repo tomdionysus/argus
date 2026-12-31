@@ -1291,5 +1291,32 @@ TEST(Refs, AnInitialiserOfAPointerOrOfAnotherTypesFieldCallsNoConstructor) {
   EXPECT_EQ(out.text, "no calls to g::Runtime::Runtime\n");
 }
 
+// A class a module exports by a later statement (`export default Scene`) is not its file's own:
+// an importer's uses are its, and are told from another module's class of the same name
+// (Tenkai's Scene: 125 uses left out as other `Scene`s).
+TEST(Refs, AClassExportedByALaterStatementIsItsImporters) {
+  World w;
+  w.files.put(kRoot + "/lib/Scene.ts", "export interface SceneOptions { a: number }\nclass Scene {\n  constructor() {}\n}\n\nexport default Scene\n");
+  w.files.put(kRoot + "/game/Scene.ts", "export class Scene {\n  run() {}\n}\n");
+  w.files.put(kRoot + "/src/stage.ts", "import Scene from '../lib/Scene.ts'\nexport function stage() {\n  return new Scene()\n}\n");
+  const auto out = w.run({.target = "Scene", .paths = {"src"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.find("by name only"), std::string::npos) << out.text;
+  EXPECT_EQ(out.text.find("left out"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("  3  stage  return new Scene()\n"), std::string::npos) << out.text;
+}
+
+// What such a module does not export, by declaration or by statement, stays its own.
+TEST(Refs, WhatAModuleExportsByStatementLeavesTheRestItsOwn) {
+  World w;
+  w.files.put(kRoot + "/lib/a.ts", "class Shown {}\nclass Kept {}\nexport { Shown }\n");
+  w.files.put(kRoot + "/lib/b.ts", "export class Kept {}\n");
+  w.files.put(kRoot + "/src/use.ts", "import { Kept } from '../lib/b.ts'\nexport function use() {\n  return new Kept()\n}\n");
+  const auto out = w.run({.target = "Kept", .paths = {"src"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.find("by name only"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("  3  use  return new Kept()\n"), std::string::npos) << out.text;
+}
+
 }  // namespace
 }  // namespace argus::query

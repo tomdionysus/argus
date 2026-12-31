@@ -877,7 +877,7 @@ TEST(Lang, OutlineProbeHolds) {
 
 // Each relation as "line kind target", and the qualified name of the type it is from.
 std::string relations(const core::Structure& structure) {
-  static constexpr const char* kKinds[] = {"include", "import", "base", "implements"};
+  static constexpr const char* kKinds[] = {"include", "import", "base", "implements", "exports"};
   std::string out;
   for (const core::Relation& r : structure.relations) {
     out += std::to_string(r.line) + " " + kKinds[static_cast<int>(r.kind)] + " " + r.target;
@@ -885,6 +885,26 @@ std::string relations(const core::Structure& structure) {
     out += "\n";
   }
   return out;
+}
+
+// A module may export a declaration by a statement of its own, apart from the declaration: each
+// local name so exported is recorded. A re-export from another module names nothing of this one.
+TEST(Lang, ANameExportedByItsOwnStatementIsRecorded) {
+  Parser parser;
+  const std::string ts =
+      "class Scene {}\n"                      // 1
+      "function make() {}\n"                  // 2
+      "const limit = 4\n"                     // 3
+      "class Hidden {}\n"                     // 4
+      "export default Scene\n"                // 5
+      "export { make, limit as LIMIT }\n"     // 6
+      "export { other } from \"./other\"\n";  // 7
+  EXPECT_EQ(relations(parser.parse(core::Language::typescript, ts)),
+            "5 exports Scene\n"
+            "6 exports make\n"
+            "6 exports limit\n"
+            "7 import ./other\n");
+  EXPECT_EQ(relations(parser.parse(core::Language::javascript, "class A {}\nexport default A;\n")), "2 exports A\n");
 }
 
 // An export macro between `class` and the name is not the name: the type keeps its name, bases and
@@ -1184,6 +1204,7 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
        "import type { T } from '../t';\nexport interface I extends J<T> { a: number }\nexport class C implements I { a = 1; }\ntype U = T | I;\n"
        "function h(cb: () => void) { cb(); return new Promise((r) => { const k = () => r(1); k(); }); }\n"},
       {Language::tsx, "import React from 'react';\nexport function V(): JSX.Element { return <div>{f()}</div>; }\n"},
+      {Language::typescript, "class A {}\nconst b = 1\nexport default A\nexport { b as c }\n"},
       {Language::rust, "use std::{fmt, io::Read as R};\nmod net;\n/// Doc.\npub struct S { x: u8 }\nimpl fmt::Display for S {\n  fn fmt(&self) { g(); }\n}\n"},
       {Language::python, "import os, a.b as c\nfrom . import d\nclass K(Base, m.Mixin):\n    \"\"\"Doc.\"\"\"\n    def f(self):\n        return g()\n"},
       {Language::shell, "#!/bin/sh\n. \"$HERE/lib.sh\"\nsource ./more.sh\nf() { g \"$1\"; }\nX=1\n"},
@@ -1203,7 +1224,7 @@ TEST(Lang, TheStructureVersionPinsTheWalks) {
     for (const core::Symbol& symbol : s.symbols)
       all += symbol.signature + " " + std::to_string(static_cast<int>(symbol.kind)) + " " + std::to_string(symbol.parent) + "\n";
   }
-  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{6}, std::uint64_t{14556835218309159869u})) << all;
+  EXPECT_EQ(std::make_pair(core::structure_version, core::content_hash(all)), std::make_pair(std::uint32_t{7}, std::uint64_t{7226541416522068448u})) << all;
 }
 
 }  // namespace

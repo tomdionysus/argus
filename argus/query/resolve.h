@@ -144,7 +144,12 @@ class Resolver {
   std::map<const store::Snapshot::Located*, std::vector<core::Symbol>> _symbols;
   std::map<std::string, std::vector<Definition>, std::less<>> _named;
   std::map<std::string, bool, std::less<>> _types;
-  std::map<const store::Snapshot::Located*, bool> _modules;  // whether a file exports anything
+  // Whether a file exports anything, and the declarations it exports by a statement of their own.
+  struct Module {
+    bool exports = false;
+    std::vector<std::string> named;
+  };
+  std::map<const store::Snapshot::Located*, Module> _modules;
   std::map<std::string, std::vector<std::string>, std::less<>> _ancestors;
   std::optional<std::unordered_map<std::string, std::vector<Edge>>> _bases;
   std::optional<Graph> _graph;

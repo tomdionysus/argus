@@ -321,23 +321,28 @@ bool Resolver::is_type(std::string_view qualified) {
 }
 
 // A top-level declaration of a JavaScript or TypeScript module that it does not export: no other
-// file can name it. A file is a module when it exports something.
+// file can name it. A file is a module when it exports something. A declaration is exported where
+// it is made, or by a statement of its own (`export default Scene`, `export { a, b }`).
 bool Resolver::module_own(const Definition& d) {
   const core::Language language = d.file->record.language;
   if (language != core::Language::javascript && language != core::Language::typescript && language != core::Language::tsx) return false;
   if (d.symbol.parent >= 0) return false;
   const std::string_view signature = d.symbol.signature;
   if (signature.starts_with("export ") || signature.starts_with("declare ")) return false;
-  const auto [it, added] = _modules.emplace(d.file, false);
+  const auto [it, added] = _modules.emplace(d.file, Module{});
+  Module& module = it->second;
   if (added) {
+    for (const core::Relation& r : _snapshot.segments()[d.file->segment].file_relations(d.file->index)) {
+      if (r.kind == core::RelationKind::exports) module.named.push_back(r.target);
+    }
+    module.exports = !module.named.empty();
     for (const core::Symbol& s : symbols(d.file)) {
-      if (s.parent < 0 && s.signature.starts_with("export ")) {
-        it->second = true;
-        break;
-      }
+      if (module.exports) break;
+      module.exports = s.parent < 0 && s.signature.starts_with("export ");
     }
   }
-  return it->second;
+  if (!module.exports) return false;
+  return std::find(module.named.begin(), module.named.end(), d.symbol.name) == module.named.end();
 }
 
 Candidates Resolver::candidates(std::string_view name) {

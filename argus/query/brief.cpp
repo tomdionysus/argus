@@ -249,7 +249,9 @@ BriefOutcome brief(port::Files& files, const std::string& root, const store::Sna
     primary = types[0];
   }
   out.definitions = 1;
-  const Candidate candidate = set.all[primary];  // a copy: judging adds to the set
+  Candidate candidate = set.all[primary];  // a copy: judging adds to the set
+  // A path given chooses among the definitions that share the name: those under it lead.
+  if (!request.paths.empty()) std::stable_partition(candidate.definitions.begin(), candidate.definitions.end(), under);
   const core::SymbolKind kind = candidate.definitions.front().symbol.kind;
   const bool calls = callable(kind);
 

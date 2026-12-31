@@ -21,7 +21,7 @@ namespace argus::core {
 // records it, and one built under another is built again, since a file whose bytes are unchanged
 // otherwise keeps what an older walk made of it. Raise it with any change to a walk's output;
 // `Lang.TheStructureVersionPinsTheWalks` fails until it is raised.
-inline constexpr std::uint32_t structure_version = 6;
+inline constexpr std::uint32_t structure_version = 7;
 
 enum class Language : std::uint8_t { none = 0, c, cpp, javascript, typescript, tsx, rust, python, shell, markdown, cmake, yaml };
 
@@ -61,7 +61,8 @@ enum class SymbolKind : std::uint8_t {
 // An occurrence of a name: a reference, a call, or the name of a definition.
 enum class OccurrenceRole : std::uint8_t { reference = 0, call = 1, definition = 2 };
 
-enum class RelationKind : std::uint8_t { include = 0, import, base, implements };
+// `exports`: a module names a local declaration in an export statement of its own.
+enum class RelationKind : std::uint8_t { include = 0, import, base, implements, exports };
 
 struct Span {
   std::uint32_t first_line = 0;  // 1-based, inclusive

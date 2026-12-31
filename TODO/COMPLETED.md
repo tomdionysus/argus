@@ -3,12 +3,31 @@
 Items move here from `ACTIVE.md` as they land, newest first, with their test
 counts.
 
-## 0.2.0 (on develop, not tagged): roots, (b), small items, bounded upgrade checks (2026-12-31)
+## 0.1.11: roots, (b), small items, bounded upgrade checks, Tenkai's Scene (2026-12-31)
 
-464 of 464 on develop. Not released on its own: on 2026-12-31 Tom froze
-the old line and made 0.2.0 the first release of the plugin harness
-(`2026-12-31-plugin-harness.md`); this work ships in it.
+469 of 469. Released from the old line on Tom's word ("Yes, release as
+0.1.11", ruling 14): the sessions' main gap was answering only from the
+main checkout, and the root argument was already built. 0.2.0 stays the
+first release of the plugin harness (`2026-12-31-plugin-harness.md`).
 
+- Tenkai's wrong answer (469; structure version 7). `brief Scene --path
+  lib/Scene.ts` said "2 references; 125 references to other `Scene`s left
+  out" and "tests: none". The class is declared `class Scene extends
+  Container` and exported later by `export default Scene`;
+  `Resolver::module_own` took a declaration without `export` in a module
+  as the file's own, so every importer's use was another's. The script
+  walk now records each local name an export statement names
+  (`RelationKind::exports`; a re-export `from` another module names
+  nothing), and `module_own` reads them. A path given to brief leads the
+  head with the definition under it, and the head's kind is that
+  definition's. On Tenkai's tree: 69 references outside the tests, 8 by
+  name only, 50 in the tests. `Lang.ANameExportedByItsOwnStatementIsRecorded`,
+  `Refs.AClassExportedByALaterStatementIsItsImporters`,
+  `Refs.WhatAModuleExportsByStatementLeavesTheRestItsOwn`,
+  `Brief.AClassExportedByALaterStatementIsCreditedItsImportersUses`,
+  `Brief.ThePathGivenLeadsTheHead`. Known limit, for the `script` plugin:
+  two modules' exported declarations of one name are one candidate, so a
+  path leads the head but does not divide their uses.
 - The root argument on every tool and verb, `allow:` and `trees:` in the
   config (447 tests; Config 2, ResolveRoot 9, ReadHead 5, Roots 5,
   McpTools 4). `index::resolve_root`, `read_head`, `mcp::Roots` (four

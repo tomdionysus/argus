@@ -320,7 +320,10 @@ only from definitions in its own language, and a shell function's scope is
 its file: a call is to its own file's function, else to a sourced file's.
 So is that of a JavaScript or TypeScript module's top-level declaration it
 does not export: no other file can name it, and a file holding its own
-declares the name for itself. With one definition of the name, the uses the rules rule out are counted as
+declares the name for itself. A declaration is exported where it is made or
+by a statement of its own (`export default Scene`, `export { a, b }`). Two
+modules' exported declarations of one name are one definition with two
+places; a path given to brief leads the head with the place under it. With one definition of the name, the uses the rules rule out are counted as
 "something else named" it, not as another definition's. A scoped name whose
 scope the index holds as a type without that member is a miss, answered with
 the type's members; a name the index does not define at all is matched by

@@ -183,6 +183,39 @@ TEST(Brief, AModulesOwnDeclarationIsItsFilesAlone) {
   EXPECT_EQ(all.definitions, 3u) << all.text;
 }
 
+// A class exported by a later statement is the one its importers use: the brief chosen by its path
+// credits their uses and lists its tests, and leaves nothing out as another's (Tenkai's Scene:
+// "2 references; 125 references to other `Scene`s left out", "tests: none", with 21 importers).
+TEST(Brief, AClassExportedByALaterStatementIsCreditedItsImportersUses) {
+  World w;
+  w.files.put(kRoot + "/lib/Scene.ts", "export interface SceneOptions { a: number }\nclass Scene {\n  constructor() {}\n}\n\nexport default Scene\n");
+  w.files.put(kRoot + "/game/Scene.ts", "export class Scene {\n  run() {}\n}\n");
+  w.files.put(kRoot + "/src/stage.ts", "import Scene from '../lib/Scene.ts'\nexport function stage() {\n  return new Scene()\n}\n");
+  w.files.put(kRoot + "/spec/Scene_spec.ts", "import Scene from '../lib/Scene.ts'\ndescribe('Scene', () => {\n  var x1 = new Scene()\n})\n");
+  const auto out = w.run({.name = "Scene", .paths = {"lib/Scene.ts"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  // Two modules' exported classes of one name are still one candidate here, and the head names both.
+  EXPECT_NE(out.text.substr(0, out.text.find('\n')).find("lib/Scene.ts:2-4"), std::string::npos) << out.text;
+  EXPECT_EQ(out.text.find("left out"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("src/stage.ts"), std::string::npos) << out.text;
+  EXPECT_NE(out.text.find("spec/Scene_spec.ts"), std::string::npos) << out.text;
+  EXPECT_EQ(out.text.find("tests: none"), std::string::npos) << out.text;
+}
+
+// A path given with the name leads the head with the definition under it, and the head's kind is
+// that definition's: a page of the documents headed with the same name does not stand before it
+// (Tenkai's Scene, headed "heading  docs/api/Scene.md" with lib/Scene.ts past the cut).
+TEST(Brief, ThePathGivenLeadsTheHead) {
+  World w;
+  w.files.put(kRoot + "/docs/api/Scene.md", "# Scene\n\nA layer of a game.\n");
+  w.files.put(kRoot + "/game/Scene.ts", "export class Scene {\n  run() {}\n}\n");
+  w.files.put(kRoot + "/lib/Scene.ts", "export interface SceneOptions { a: number }\nclass Scene {\n  constructor() {}\n}\n\nexport default Scene\n");
+  const auto out = w.run({.name = "Scene", .paths = {"lib/Scene.ts"}});
+  ASSERT_TRUE(out.ok) << out.error;
+  EXPECT_EQ(out.text.substr(0, out.text.find('\n')), "Scene  class  lib/Scene.ts:2-4, docs/api/Scene.md:1-3, game/Scene.ts:1-3") << out.text;
+  EXPECT_NE(out.text.find("\n  class Scene\n"), std::string::npos) << out.text;
+}
+
 // Overloads share one qualified name and the text does not tell their calls apart, so the head
 // says they are merged.
 TEST(Brief, MergedOverloadsAreSaid) {
